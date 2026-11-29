@@ -10,13 +10,10 @@
 # Difference from the copy first installed on the reference machine: that copy also deleted
 # gnome-remote-desktop-headless.service.d/50-no-d3d12.conf. This version keeps it, because the
 # hardware-encoding deployment (deploy/, gpupv-ctl) relies on it and it is harmless without the switch.
-# Pass --all to remove it as well.
+# It is never removed by this script (there is deliberately no option for that); remove it by hand
+# only if you also remove the hardware-encoding deployment (see docs/rollback.md).
 rm -f  "$HOME/.config/systemd/user/org.gnome.Shell@.service.d/50-gpupv.conf"
 rmdir  "$HOME/.config/systemd/user/org.gnome.Shell@.service.d" 2>/dev/null
-if [ "${1:-}" = "--all" ]; then
-  rm -f "$HOME/.config/systemd/user/gnome-remote-desktop-headless.service.d/50-no-d3d12.conf"
-  rmdir "$HOME/.config/systemd/user/gnome-remote-desktop-headless.service.d" 2>/dev/null
-fi
 rm -f  "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gpupv-shell.env"
 systemctl --user daemon-reload
 echo "GPU desktop switch removed. Reboot to return to CPU rendering."

@@ -803,7 +803,7 @@ uninstall() {
   [ -d "$CONF_DIR" ] && run rm -rf "$CONF_DIR"
   if [ -e "$SHELL_DROPIN_DIR/50-gpupv.conf" ] || [ -e "$BIN/gpupv-shell-env" ] || [ -e "$BIN/gpupv-rollback" ]; then
     if [ -x "$DESKTOP_GPU" ]; then
-      # without --all: keeps 50-no-d3d12.conf (see below)
+      # never removes 50-no-d3d12.conf (see below)
       run_desktop_gpu --uninstall || warn "install-desktop-gpu.sh --uninstall failed; remove the files listed in step 3 by hand"
     else
       for f in "$SHELL_DROPIN_DIR/50-gpupv.conf" "$BIN/gpupv-shell-env" "$BIN/gpupv-rollback"; do

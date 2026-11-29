@@ -190,9 +190,10 @@ not apply `patches/clipboard/`), then `deploy/install.sh <build dir> <helper dir
 ~/.local/bin/gpupv-rollback          # or: guest/desktop-gpu/install-desktop-gpu.sh --uninstall
 ```
 
-Takes effect at the next desktop session start (reboot). It keeps `50-no-d3d12.conf`; add
-`--all` to `install-desktop-gpu.sh --uninstall` to remove that too (not recommended while the
-hardware-encoding deployment is installed).
+Takes effect at the next desktop session start (reboot). It never removes `50-no-d3d12.conf`:
+that override belongs to the remote desktop service, not to the desktop switch, and the
+hardware-encoding deployment relies on it. (A regression test,
+`tests/desktop-gpu/rollback-keeps-no-d3d12.sh`, checks this.)
 
 Temporary disable, keeping the files: `mkdir -p ~/.config/gpupv && touch ~/.config/gpupv/disabled`,
 then reboot. `gpupv-shell-env` also falls back to CPU rendering by itself when its probe fails,
@@ -201,8 +202,8 @@ on a console session, or after 3 Shell starts within 3 minutes.
 > **If you installed an earlier copy, re-install from this repository before using it.** Earlier
 > copies of `gpupv-rollback` (including the one first installed on the reference machine) also delete
 > `50-no-d3d12.conf`, which exposes the RDP daemon to `GALLIUM_DRIVER=d3d12` while a GPU-rendered
-> session is still running. The repository version keeps it (only `--all` removes it). Re-install with `guest/desktop-gpu/install-desktop-gpu.sh`, or check first:
-> `grep -n 'no-d3d12' ~/.local/bin/gpupv-rollback` must show the removal only under `--all`.
+> session is still running. The repository version never removes it. Re-install with `guest/desktop-gpu/install-desktop-gpu.sh`, or check first:
+> `grep -n 'rm .*no-d3d12' ~/.local/bin/gpupv-rollback` must print nothing.
 
 ## Remove the snapshots and gpupv-ctl completely
 

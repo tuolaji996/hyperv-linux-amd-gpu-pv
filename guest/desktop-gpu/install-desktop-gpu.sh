@@ -13,19 +13,18 @@
 #
 # Interface (non-interactive):
 #   install-desktop-gpu.sh [--dry-run]               install / update (idempotent)
-#   install-desktop-gpu.sh --uninstall [--all] [--dry-run]
-#                                                    remove the switch (same as gpupv-rollback);
-#                                                    --all also removes 50-no-d3d12.conf
+#   install-desktop-gpu.sh --uninstall [--dry-run]   remove the switch (same as gpupv-rollback);
+#                                                    never removes 50-no-d3d12.conf (it belongs to
+#                                                    the remote desktop service, not to this switch)
 #   Exit codes: 0 ok, 1 usage error or run as root, 2 a file operation or daemon-reload failed.
 #   Last line of output: "RESULT desktop-gpu <installed|uninstalled|dry-run> ok" on success.
 set -u
 src=$(dirname "$(readlink -f "$0")")
-dry= action=install all=
+dry= action=install
 for a in "$@"; do
   case $a in
     --dry-run) dry=echo ;;
     --uninstall) action=uninstall ;;
-    --all) all=--all ;;
     -h|--help) sed -n '5,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install-desktop-gpu.sh: unknown argument: $a" >&2; exit 1 ;;
   esac
@@ -38,10 +37,6 @@ run() { $dry "$@" || { echo "install-desktop-gpu.sh: failed: $*" >&2; exit 2; };
 if [ "$action" = uninstall ]; then
   run rm -f "$unit_dir/org.gnome.Shell@.service.d/50-gpupv.conf"
   [ -n "$dry" ] || rmdir "$unit_dir/org.gnome.Shell@.service.d" 2>/dev/null
-  if [ -n "$all" ]; then
-    run rm -f "$unit_dir/gnome-remote-desktop-headless.service.d/50-no-d3d12.conf"
-    [ -n "$dry" ] || rmdir "$unit_dir/gnome-remote-desktop-headless.service.d" 2>/dev/null
-  fi
   run rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gpupv-shell.env"
   run rm -f "$HOME/.local/bin/gpupv-shell-env" "$HOME/.local/bin/gpupv-rollback"
   run systemctl --user daemon-reload

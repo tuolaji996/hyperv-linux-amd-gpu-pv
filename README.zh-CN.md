@@ -75,7 +75,7 @@ GPU 分区的实时迁移还需要受支持的服务器 CPU（例如 AMD EPYC 70
 |---|---|
 | CPU | AMD Ryzen 9 5900XT（16 核 / 32 线程） |
 | GPU | AMD Radeon RX 6900 XT 16 GB |
-| 主机 | Windows 11 build 26300，AMD 驱动 32.0.21045.29003（由主机所有者提供） |
+| 主机 | Windows 11，AMD 驱动 32.0.21045.29003。系统版本 **26300（由主机所有者提供）**；虚拟机内核另外报告 **Hyper-V hypervisor build 10.0.26100.10068**。两者是不同的标识，不视为等同；无法从虚拟机内部确认主机版本。 |
 | 虚拟机 | Hyper-V 第二代，8 个 vCPU，约 29 GB 内存 |
 | 虚拟机系统 | Ubuntu 26.04.1 LTS，内核 7.0.0-44-generic |
 | 图形 | Mesa 26.0.8 D3D12：`OpenGL core profile version: 4.6`，渲染器 `D3D12 (AMD Radeon RX 6900 XT)` |

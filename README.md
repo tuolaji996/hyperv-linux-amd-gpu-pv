@@ -79,7 +79,7 @@ enterprise infrastructure, and not an official Microsoft or AMD configuration.
 |---|---|
 | CPU | AMD Ryzen 9 5900XT (16 cores / 32 threads) |
 | GPU | AMD Radeon RX 6900 XT 16 GB |
-| Host | Windows 11 build 26300, AMD driver 32.0.21045.29003 (as reported by the host owner) |
+| Host | Windows 11, AMD driver 32.0.21045.29003. OS build **26300 as reported by the host owner**; the guest kernel separately reports **Hyper-V hypervisor build 10.0.26100.10068**. These are different identifiers and are not assumed to be equivalent; the host build could not be confirmed from the guest. |
 | VM | Hyper-V Generation 2, 8 vCPU, ~29 GB RAM |
 | Guest | Ubuntu 26.04.1 LTS, kernel 7.0.0-44-generic |
 | Graphics | Mesa 26.0.8 D3D12: `OpenGL core profile version: 4.6`, renderer `D3D12 (AMD Radeon RX 6900 XT)` |

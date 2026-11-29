@@ -4,7 +4,7 @@
 |---|---|---|---|
 | [`provision/`](provision/) | root | `sudo bash provision/install.sh <payload>/wsl` (exit 0 = installed and `/dev/dxg` present) | Mirage's guest installer: packages, `dxgkrnl`/`vgem` DKMS (staralt/dxgkrnl-dkms, pinned), FORTIFY fix, `/usr/lib/wsl` payload. Also `verify.sh` (pixel-readback smoke test), `collect-report.sh`, `gpupv_smoke.c`, `dxgkrnl-fortify.patch`. GPL-2.0-only, unchanged apart from headers. |
 | [`verify/`](verify/) | your user | `verify/verify-gpupv.sh [--amd-so-dir DIR] [--glx] [--quiet]`; exit 0/1/2; last line `RESULT gpupv-verify ... status=ok\|fail` | read-only check of modules, `/dev/dxg`, render node, libraries, OpenGL and VA-API encode entrypoints |
-| [`desktop-gpu/`](desktop-gpu/) | your user | `desktop-gpu/install-desktop-gpu.sh [--uninstall [--all]] [--dry-run]`; exit 0/1/2; last line `RESULT desktop-gpu ... ok` | scoped GNOME Shell rendering on the GPU in the headless session. **Installed but not yet activated by a reboot on the reference machine.** |
+| [`desktop-gpu/`](desktop-gpu/) | your user | `desktop-gpu/install-desktop-gpu.sh [--uninstall] [--dry-run]`; exit 0/1/2; last line `RESULT desktop-gpu ... ok` | scoped GNOME Shell rendering on the GPU in the headless session. **Installed but not yet activated by a reboot on the reference machine.** |
 
 Payload: copy the host's staged `wsl` folder to `~/gpupv-payload/wsl` (not `/tmp`, which a reboot empties) and
 always pass that path to `provision/install.sh`; without an argument Mirage's unchanged script uses
