@@ -1,0 +1,7 @@
+ref_s2_sync1 rc=0 scheme=2 1920x1088 level=42 pictures=100000 fps=124.6 list_modifications=38551 bytes: IDR n=114 avg=347653 M<-M n=61184 avg=14333 M<-A n=40 avg=346808 A<-A n=38567 avg=28227 A<-M n=95 avg=304669 total=2048070040
+ref_s1_sync1 rc=0 scheme=1 1920x1088 level=42 pictures=100000 fps=106.7 list_modifications=53692 bytes: IDR n=114 avg=347653 M<-M n=61181 avg=14336 M<-A n=43 avg=346475 A<-A n=38584 avg=28226 A<-M n=78 avg=305251 total=2044468448
+ref_s0_sync1 rc=0 scheme=0 1920x1088 level=42 pictures=100000 fps=113.2 list_modifications=0 bytes: IDR n=114 avg=347653 M<-M n=34343 avg=18290 M<-A n=26881 avg=349116 A<-A n=11780 avg=21737 A<-M n=26882 avg=305480 total=18520324048
+race_s2_sync0_a rc=1 
+race_s2_sync0_b rc=1 
+NOTE: race_s2_sync0_a/b and ref_s2_sync1/ref_s1_sync1 were encoded before the frame_num-aging fixes (21:1x); rerun as *_fix2
+race_s2_sync1_b rc=1 

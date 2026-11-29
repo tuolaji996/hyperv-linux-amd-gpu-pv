@@ -1,0 +1,491 @@
+From bd9d121e3e2a7251dfffcd1b9ec43195412058e5 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 01:30:15 +0000
+Subject: [PATCH 10/16] rdp: Harden hardware helper failure handling, limits
+ and logging
+
+- Reset the failure counter once a helper encoded min(5000, recycle
+  interval) pictures, or when a helper is retired by recycling, instead of
+  only at exactly 5000 pictures (which a small recycle interval never
+  reaches).
+- GRD_AVC_HW_RECYCLE_FRAMES (pictures) and GRD_AVC_HW_RECYCLE_FDS are raised
+  to sane minimums (100 pictures, 256 fds); invalid values, including 0, are
+  ignored with a warning instead of silently.
+- A helper that fails before delivering a picture no longer forces an x264
+  IDR picture: x264_needs_idr is set by every delivered hardware picture.
+- When hardware encoding is disabled after repeated failures, a helper that
+  is still starting is discarded too; the message says so accurately.
+- Surfaces larger than the encoder limit (4096x4096) and helpers reporting
+  an unsupported size disable hardware encoding for the session at once
+  instead of costing five spawn attempts with back-off.
+- Per-session statistics are debug messages; one summary line remains.
+  Count pictures, not frames, where pictures are meant.
+---
+ src/grd-encode-session-x264.c | 258 +++++++++++++++++++++++-----------
+ 1 file changed, 179 insertions(+), 79 deletions(-)
+
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index f3b1727..a8baf47 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -54,16 +54,21 @@
+ #define CONSTANT_QP 22
+ 
+ /*
+- * Optional out-of-process hardware encoder (see grd-avc-hw-helper.c and
+- * grd-vaenc-helper.c). Enabled by pointing GRD_AVC_HW_HELPER at the helper
++ * Optional out-of-process hardware encoder (see grd-avc-hw-helper.c and the
++ * helper grd-vaenc-next). Enabled by pointing GRD_AVC_HW_HELPER at the helper
+  * executable. The helper receives the persistent NV12 pictures via shared
+- * memory and returns Annex B H.264 access units. If it does not answer in
+- * time, it is killed and the frame is encoded with x264 instead.
++ * memory and returns one Annex B H.264 access unit per picture (an AVC444v2
++ * frame consists of a main and optionally an auxiliary view picture, encoded
++ * as consecutive pictures of one H.264 stream). If the helper does not answer
++ * in time, it is killed and the picture is encoded with x264 instead.
+  *
+- * Helpers are started asynchronously: until a new helper is ready, frames are
+- * encoded by x264 (or by the previous helper, when recycling). The switch to a
+- * new helper only happens on a main view, since the first frame of a new
+- * helper is an IDR frame.
++ * Helpers are started asynchronously: until a new helper is ready, pictures
++ * are encoded by x264 (or by the previous helper, when recycling). The switch
++ * to a new helper only happens on a main view, since the first picture of a
++ * new helper is an IDR picture.
++ *
++ * GRD_AVC_HW_REF_SCHEME selects how the helper manages references between the
++ * two AVC444v2 views (see grd_avc_hw_ref_scheme_to_string ()).
+  */
+ #define HW_HELPER_ENV "GRD_AVC_HW_HELPER"
+ #define HW_HELPER_AVC420_ENV "GRD_AVC_HW_AVC420"
+@@ -78,17 +83,28 @@
+  */
+ #define HW_HELPER_DEFAULT_REF_SCHEME GRD_AVC_HW_REF_SCHEME_SINGLE
+ #define HW_HELPER_DEFAULT_DUAL_FRAME_INTERVAL_MS 1000
+-#define HW_HELPER_FRAME_TIMEOUT_US (G_USEC_PER_SEC / 2)
++/* Deadline for one picture (main or auxiliary view) */
++#define HW_HELPER_PICTURE_TIMEOUT_US (G_USEC_PER_SEC / 2)
+ /* Retry delays after failures: 10 s, 20 s, 40 s, 80 s, then give up */
+ #define HW_HELPER_RETRY_DELAY_US (10 * G_USEC_PER_SEC)
+ #define HW_HELPER_MAX_FAILURES 5
+-/* A helper, that encoded this many frames, resets the failure counter */
+-#define HW_HELPER_HEALTHY_FRAMES 5000
++/*
++ * A helper, that encoded this many pictures (or that is retired by recycling
++ * earlier), counts as healthy and resets the failure counter.
++ */
++#define HW_HELPER_HEALTHY_PICTURES 5000
+ /*
+  * The Mesa d3d12 video encoder leaks one fence including its eventfd per
+- * encoded frame. Replace the helper process long before it runs out of fds.
++ * encoded picture. Replace the helper process long before it runs out of fds.
++ * GRD_AVC_HW_RECYCLE_FRAMES (a number of pictures, despite the name) and
++ * GRD_AVC_HW_RECYCLE_FDS override the limits; values below the minimums are
++ * raised to them (starting a helper takes 0.1 - 0.5 s).
+  */
+-#define HW_HELPER_DEFAULT_RECYCLE_FRAMES 100000
++#define HW_HELPER_DEFAULT_RECYCLE_PICTURES 100000
++#define HW_HELPER_MIN_RECYCLE_PICTURES 100
++#define HW_HELPER_MIN_RECYCLE_FDS 256
++/* Largest surface the D3D12 encoder accepts (EncMaxPictureWidth/Height) */
++#define HW_HELPER_MAX_SURFACE_SIZE 4096
+ 
+ /*
+  * Latency histogram: 50 us buckets up to 50 ms, 1 ms buckets up to 2 s.
+@@ -112,8 +128,8 @@ typedef struct
+ 
+ typedef struct
+ {
+-  uint64_t n_frames;
+-  uint64_t n_aux_frames;
++  uint64_t n_pictures;
++  uint64_t n_aux_pictures;
+   uint64_t n_bytes;
+   uint64_t n_aux_bytes;
+   /* Non-key main views, depending on the view type of the preceding picture */
+@@ -164,7 +180,7 @@ struct _GrdEncodeSessionX264
+   int hw_shm_fd;
+   size_t hw_shm_size;
+   gboolean pictures_shared;
+-  /* Encodes frames */
++  /* Live helper: encodes the pictures */
+   GrdAvcHwHelper *hw_helper;
+   /* Starting; replaces hw_helper at the next main view */
+   GrdAvcHwHelper *hw_pending_helper;
+@@ -178,7 +194,7 @@ struct _GrdEncodeSessionX264
+   uint32_t hw_n_failures;
+   gboolean hw_disabled;
+   int64_t hw_retry_time_us;
+-  uint64_t hw_recycle_frames;
++  uint64_t hw_recycle_pictures;
+   uint32_t hw_recycle_fds;
+ 
+   /* Statistics, logged when the session closes */
+@@ -350,13 +366,13 @@ log_latencies (const char       *name,
+   if (histogram->n_samples == 0)
+     return;
+ 
+-  g_message ("[RDP] AVC %s encode latency over %" G_GUINT64_FORMAT " frames: "
+-             "median %.2f ms, p95 %.2f ms, p99 %.2f ms, max %.2f ms",
+-             name, histogram->n_samples,
+-             latency_histogram_get_quantile_ms (histogram, 0.5),
+-             latency_histogram_get_quantile_ms (histogram, 0.95),
+-             latency_histogram_get_quantile_ms (histogram, 0.99),
+-             histogram->max_us / 1000.0);
++  g_debug ("[RDP] AVC %s encode latency over %" G_GUINT64_FORMAT " pictures: "
++           "median %.2f ms, p95 %.2f ms, p99 %.2f ms, max %.2f ms",
++           name, histogram->n_samples,
++           latency_histogram_get_quantile_ms (histogram, 0.5),
++           latency_histogram_get_quantile_ms (histogram, 0.95),
++           latency_histogram_get_quantile_ms (histogram, 0.99),
++           histogram->max_us / 1000.0);
+ }
+ 
+ static void
+@@ -366,12 +382,12 @@ encoder_stats_add (GrdEncodeSessionX264 *encode_session_x264,
+                    gboolean              is_keyframe,
+                    uint32_t              size)
+ {
+-  ++stats->n_frames;
++  ++stats->n_pictures;
+   stats->n_bytes += size;
+ 
+   if (is_aux_view)
+     {
+-      ++stats->n_aux_frames;
++      ++stats->n_aux_pictures;
+       stats->n_aux_bytes += size;
+     }
+   else if (!is_keyframe && encode_session_x264->last_view_was_aux)
+@@ -392,19 +408,19 @@ static void
+ log_encoder_stats (const char   *name,
+                    EncoderStats *stats)
+ {
+-  g_message ("[RDP] AVC %s: %" G_GUINT64_FORMAT " frames (%" G_GUINT64_FORMAT
+-             " aux), %" G_GUINT64_FORMAT " kB (%" G_GUINT64_FORMAT " kB aux); "
+-             "non-key main views: %" G_GUINT64_FORMAT " after main (avg %"
+-             G_GUINT64_FORMAT " B), %" G_GUINT64_FORMAT " after aux (avg %"
+-             G_GUINT64_FORMAT " B)",
+-             name, stats->n_frames, stats->n_aux_frames,
++  g_debug ("[RDP] AVC %s: %" G_GUINT64_FORMAT " pictures (%" G_GUINT64_FORMAT
++           " aux), %" G_GUINT64_FORMAT " kB (%" G_GUINT64_FORMAT " kB aux); "
++           "non-key main views: %" G_GUINT64_FORMAT " after main (avg %"
++           G_GUINT64_FORMAT " B), %" G_GUINT64_FORMAT " after aux (avg %"
++           G_GUINT64_FORMAT " B)",
++           name, stats->n_pictures, stats->n_aux_pictures,
+              stats->n_bytes / 1000, stats->n_aux_bytes / 1000,
+-             stats->n_main_after_main,
+-             stats->n_main_after_main ?
+-               stats->n_main_after_main_bytes / stats->n_main_after_main : 0,
+-             stats->n_main_after_aux,
+-             stats->n_main_after_aux ?
+-               stats->n_main_after_aux_bytes / stats->n_main_after_aux : 0);
++           stats->n_main_after_main,
++           stats->n_main_after_main ?
++             stats->n_main_after_main_bytes / stats->n_main_after_main : 0,
++           stats->n_main_after_aux,
++           stats->n_main_after_aux ?
++             stats->n_main_after_aux_bytes / stats->n_main_after_aux : 0);
+ }
+ 
+ static GrdBitstream *
+@@ -438,11 +454,26 @@ get_n_pictures (GrdEncodeSessionX264 *encode_session_x264)
+   return encode_session_x264->aux_picture.data ? 2 : 1;
+ }
+ 
++/*
++ * Ends hardware encoding for this session: no helper is started any more and
++ * a helper, that is still starting, is discarded. x264 encodes from now on.
++ */
++static void
++hw_helper_disable (GrdEncodeSessionX264 *encode_session_x264)
++{
++  encode_session_x264->hw_disabled = TRUE;
++  if (encode_session_x264->hw_pending_helper)
++    {
++      grd_avc_hw_helper_terminate (encode_session_x264->hw_pending_helper);
++      encode_session_x264->hw_pending_helper = NULL;
++    }
++}
++
+ /*
+  * Rare stalls are expected. Only give up, when helpers fail repeatedly
+- * without a healthy one in between (see hw_helper_encode_picture ()).
++ * without a healthy one in between (see hw_helper_note_healthy ()).
+  * Failures during initialization never reset the counter. Returns the delay
+- * until the next attempt, or -1 if no further helper will be started.
++ * until the next attempt, or -1 if hardware encoding is disabled now.
+  */
+ static int64_t
+ hw_helper_count_failure (GrdEncodeSessionX264 *encode_session_x264)
+@@ -452,7 +483,7 @@ hw_helper_count_failure (GrdEncodeSessionX264 *encode_session_x264)
+   ++encode_session_x264->hw_n_failures;
+   if (encode_session_x264->hw_n_failures >= HW_HELPER_MAX_FAILURES)
+     {
+-      encode_session_x264->hw_disabled = TRUE;
++      hw_helper_disable (encode_session_x264);
+       return -1;
+     }
+ 
+@@ -496,7 +527,7 @@ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+                         const char            *stage,
+                         const GError          *error)
+ {
+-  uint64_t n_frames = grd_avc_hw_helper_get_n_pictures (helper);
++  uint64_t n_pictures = grd_avc_hw_helper_get_n_pictures (helper);
+   g_autofree char *id = g_strdup (grd_avc_hw_helper_get_id (helper));
+   int64_t retry_delay_us;
+ 
+@@ -505,29 +536,43 @@ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+   if (g_error_matches (error, GRD_AVC_HW_HELPER_ERROR,
+                        GRD_AVC_HW_HELPER_ERROR_TIMEOUT))
+     ++encode_session_x264->hw_n_timeouts;
+-  else if (n_frames == 0)
++  else if (n_pictures == 0)
+     ++encode_session_x264->hw_n_init_failures;
+   else
+     ++encode_session_x264->hw_n_other_failures;
+ 
+-  /* The decoder state no longer matches the x264 encoder */
+-  encode_session_x264->x264_needs_idr = TRUE;
++  /*
++   * x264_needs_idr is not touched here: it is set by every picture, that a
++   * helper delivered. A helper, that failed before delivering anything, did
++   * not change the decoder state.
++   */
++
++  if (g_error_matches (error, GRD_AVC_HW_HELPER_ERROR,
++                       GRD_AVC_HW_HELPER_ERROR_UNSUPPORTED))
++    {
++      g_warning ("[RDP] Hardware AVC helper (pid %s): %s (%ux%u). Hardware "
++                 "encoding disabled for this session",
++                 id, error->message, encode_session_x264->surface_width,
++                 encode_session_x264->surface_height);
++      hw_helper_disable (encode_session_x264);
++      return;
++    }
+ 
+   retry_delay_us = hw_helper_count_failure (encode_session_x264);
+   if (retry_delay_us < 0)
+     {
+       g_warning ("[RDP] Hardware AVC helper (pid %s) failed during %s after %"
+-                 G_GUINT64_FORMAT " frames (%s), failure %u/%u. No further "
+-                 "helper will be started in this session",
+-                 id, stage, n_frames, error->message,
++                 G_GUINT64_FORMAT " pictures (%s), failure %u/%u. Hardware "
++                 "encoding disabled for this session",
++                 id, stage, n_pictures, error->message,
+                  encode_session_x264->hw_n_failures, HW_HELPER_MAX_FAILURES);
+     }
+   else
+     {
+       g_warning ("[RDP] Hardware AVC helper (pid %s) failed during %s after %"
+-                 G_GUINT64_FORMAT " frames (%s), failure %u/%u. Retrying in "
+-                 "%" G_GINT64_FORMAT " s",
+-                 id, stage, n_frames, error->message,
++                 G_GUINT64_FORMAT " pictures (%s), failure %u/%u. Next "
++                 "helper in %" G_GINT64_FORMAT " s",
++                 id, stage, n_pictures, error->message,
+                  encode_session_x264->hw_n_failures, HW_HELPER_MAX_FAILURES,
+                  retry_delay_us / G_USEC_PER_SEC);
+     }
+@@ -541,6 +586,18 @@ hw_helper_spawn (GrdEncodeSessionX264 *encode_session_x264,
+ 
+   g_assert (!encode_session_x264->hw_pending_helper);
+ 
++  if (encode_session_x264->surface_width > HW_HELPER_MAX_SURFACE_SIZE ||
++      encode_session_x264->surface_height > HW_HELPER_MAX_SURFACE_SIZE)
++    {
++      g_message ("[RDP] Surface size %ux%u exceeds the hardware AVC encoder "
++                 "limit (%ux%u), encoding with x264",
++                 encode_session_x264->surface_width,
++                 encode_session_x264->surface_height,
++                 HW_HELPER_MAX_SURFACE_SIZE, HW_HELPER_MAX_SURFACE_SIZE);
++      hw_helper_disable (encode_session_x264);
++      return;
++    }
++
+   encode_session_x264->hw_pending_helper =
+     grd_avc_hw_helper_spawn (encode_session_x264->hw_helper_path,
+                              encode_session_x264->hw_shm_fd,
+@@ -575,7 +632,7 @@ hw_helper_needs_recycling (GrdEncodeSessionX264 *encode_session_x264,
+   uint32_t recycle_fds = encode_session_x264->hw_recycle_fds;
+ 
+   if (grd_avc_hw_helper_get_n_pictures (helper) >=
+-      encode_session_x264->hw_recycle_frames)
++      encode_session_x264->hw_recycle_pictures)
+     return TRUE;
+ 
+   if (recycle_fds == 0)
+@@ -584,6 +641,18 @@ hw_helper_needs_recycling (GrdEncodeSessionX264 *encode_session_x264,
+   return recycle_fds > 0 && n_open_fds >= recycle_fds;
+ }
+ 
++/*
++ * A helper is healthy, once it encoded HW_HELPER_HEALTHY_PICTURES pictures,
++ * or when it is retired by recycling (with a small recycle interval, it never
++ * reaches the former).
++ */
++static void
++hw_helper_note_healthy (GrdEncodeSessionX264 *encode_session_x264)
++{
++  encode_session_x264->hw_n_failures = 0;
++  encode_session_x264->hw_retry_time_us = 0;
++}
++
+ static void
+ hw_helper_switch_to_pending (GrdEncodeSessionX264 *encode_session_x264)
+ {
+@@ -594,16 +663,17 @@ hw_helper_switch_to_pending (GrdEncodeSessionX264 *encode_session_x264)
+ 
+   if (old_helper)
+     {
+-      g_message ("[RDP] Hardware AVC helper recycled (pid %s -> %s) after %"
+-                 G_GUINT64_FORMAT " frames, %u open fds, switch %.1f ms "
+-                 "after spawn",
+-                 grd_avc_hw_helper_get_id (old_helper),
+-                 grd_avc_hw_helper_get_id (new_helper),
+-                 grd_avc_hw_helper_get_n_pictures (old_helper),
+-                 grd_avc_hw_helper_get_n_open_fds (old_helper),
+-                 startup_us / 1000.0);
++      g_debug ("[RDP] Hardware AVC helper recycled (pid %s -> %s) after %"
++               G_GUINT64_FORMAT " pictures, %u open fds, switch %.1f ms "
++               "after spawn",
++               grd_avc_hw_helper_get_id (old_helper),
++               grd_avc_hw_helper_get_id (new_helper),
++               grd_avc_hw_helper_get_n_pictures (old_helper),
++               grd_avc_hw_helper_get_n_open_fds (old_helper),
++               startup_us / 1000.0);
+       ++encode_session_x264->hw_n_recycles;
+       grd_avc_hw_helper_terminate (old_helper);
++      hw_helper_note_healthy (encode_session_x264);
+     }
+   else
+     {
+@@ -685,7 +755,7 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
+   gboolean is_keyframe = FALSE;
+ 
+   if (!grd_avc_hw_helper_encode (helper, is_aux_view, FALSE,
+-                                 HW_HELPER_FRAME_TIMEOUT_US,
++                                 HW_HELPER_PICTURE_TIMEOUT_US,
+                                  &data, &size, &is_keyframe, &error))
+     {
+       encode_session_x264->hw_helper = NULL;
+@@ -694,11 +764,10 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
+       return NULL;
+     }
+ 
+-  if (grd_avc_hw_helper_get_n_pictures (helper) == HW_HELPER_HEALTHY_FRAMES)
+-    {
+-      encode_session_x264->hw_n_failures = 0;
+-      encode_session_x264->hw_retry_time_us = 0;
+-    }
++  if (encode_session_x264->hw_n_failures > 0 &&
++      grd_avc_hw_helper_get_n_pictures (helper) >=
++      MIN (HW_HELPER_HEALTHY_PICTURES, encode_session_x264->hw_recycle_pictures))
++    hw_helper_note_healthy (encode_session_x264);
+   encode_session_x264->hw_max_open_fds =
+     MAX (encode_session_x264->hw_max_open_fds,
+          grd_avc_hw_helper_get_n_open_fds (helper));
+@@ -1061,17 +1130,34 @@ grd_encode_session_x264_wants_avc420_only (void)
+          g_strcmp0 (g_getenv (HW_HELPER_AVC420_ENV), "1") == 0;
+ }
+ 
++/*
++ * Unset: default_value. Invalid (including 0): warning, default_value.
++ * Below min_value: warning, min_value.
++ */
+ static uint64_t
+ get_env_uint (const char *name,
+-              uint64_t    default_value)
++              uint64_t    default_value,
++              uint64_t    min_value)
+ {
+   const char *value = g_getenv (name);
+   uint64_t result;
+ 
+-  if (!value || !g_ascii_string_to_unsigned (value, 10, 1, G_MAXUINT32,
+-                                             &result, NULL))
++  if (!value)
+     return default_value;
+ 
++  if (!g_ascii_string_to_unsigned (value, 10, 1, G_MAXUINT32, &result, NULL))
++    {
++      g_warning ("[RDP] Ignoring invalid %s=%s, using %" G_GUINT64_FORMAT,
++                 name, value, default_value);
++      return default_value;
++    }
++  if (result < min_value)
++    {
++      g_warning ("[RDP] %s=%s is below the minimum, using %" G_GUINT64_FORMAT,
++                 name, value, min_value);
++      return min_value;
++    }
++
+   return result;
+ }
+ 
+@@ -1098,7 +1184,8 @@ grd_encode_session_x264_get_dual_frame_interval_us (void)
+     return 0;
+ 
+   return (int64_t) get_env_uint (HW_HELPER_DUAL_FRAME_INTERVAL_ENV,
+-                                 HW_HELPER_DEFAULT_DUAL_FRAME_INTERVAL_MS) *
++                                 HW_HELPER_DEFAULT_DUAL_FRAME_INTERVAL_MS,
++                                 1) *
+          1000;
+ }
+ 
+@@ -1162,11 +1249,13 @@ grd_encode_session_x264_new (uint32_t   source_width,
+ 
+   if (encode_session_x264->hw_helper_path)
+     {
+-      encode_session_x264->hw_recycle_frames =
++      encode_session_x264->hw_recycle_pictures =
+         get_env_uint (HW_HELPER_RECYCLE_FRAMES_ENV,
+-                      HW_HELPER_DEFAULT_RECYCLE_FRAMES);
++                      HW_HELPER_DEFAULT_RECYCLE_PICTURES,
++                      HW_HELPER_MIN_RECYCLE_PICTURES);
+       encode_session_x264->hw_recycle_fds =
+-        get_env_uint (HW_HELPER_RECYCLE_FDS_ENV, 0);
++        get_env_uint (HW_HELPER_RECYCLE_FDS_ENV, 0,
++                      HW_HELPER_MIN_RECYCLE_FDS);
+       encode_session_x264->hw_ref_scheme = get_ref_scheme ();
+       /* The reference scheme only matters for AVC444 */
+       if (!create_auxiliary_view)
+@@ -1205,19 +1294,30 @@ grd_encode_session_x264_finalize (GObject *object)
+   /* The encode thread was already stopped by the parent class */
+   if (encode_session_x264->hw_helper_path)
+     {
+-      g_message ("[RDP] AVC encode session closed (%s): %u helper starts, "
+-                 "%u recycles, %u init failures, %u timeouts, %u other "
+-                 "failures, max %u open fds in a helper",
++      EncoderStats *hw_stats = &encode_session_x264->hw_stats;
++
++      g_message ("[RDP] AVC encode session closed (%s, reference scheme %u): "
++                 "%" G_GUINT64_FORMAT " hardware pictures (%" G_GUINT64_FORMAT
++                 " aux, %" G_GUINT64_FORMAT " kB), %" G_GUINT64_FORMAT
++                 " x264 pictures, %u helper starts, %u recycles, %u init "
++                 "failures, %u timeouts, %u other failures, max %u open fds "
++                 "in a helper, hardware latency median %.2f ms, p99 %.2f ms",
+                  encode_session_x264->aux_picture.data ? "AVC444v2" : "AVC420",
++                 encode_session_x264->hw_ref_scheme,
++                 hw_stats->n_pictures, hw_stats->n_aux_pictures,
++                 hw_stats->n_bytes / 1000,
++                 encode_session_x264->sw_stats.n_pictures,
+                  encode_session_x264->hw_n_starts,
+                  encode_session_x264->hw_n_recycles,
+                  encode_session_x264->hw_n_init_failures,
+                  encode_session_x264->hw_n_timeouts,
+                  encode_session_x264->hw_n_other_failures,
+-                 encode_session_x264->hw_max_open_fds);
+-      log_encoder_stats ("hardware", &encode_session_x264->hw_stats);
++                 encode_session_x264->hw_max_open_fds,
++                 latency_histogram_get_quantile_ms (&encode_session_x264->hw_latency, 0.5),
++                 latency_histogram_get_quantile_ms (&encode_session_x264->hw_latency, 0.99));
++      log_encoder_stats ("hardware", hw_stats);
+       log_latencies ("hardware", &encode_session_x264->hw_latency);
+-      log_latencies ("all frames", &encode_session_x264->all_latency);
++      log_latencies ("all", &encode_session_x264->all_latency);
+     }
+   log_encoder_stats ("x264", &encode_session_x264->sw_stats);
+   log_latencies ("x264", &encode_session_x264->sw_latency);

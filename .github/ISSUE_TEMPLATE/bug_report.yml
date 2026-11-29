@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in this project does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before pasting logs, remove user names, host names, IP addresses, e-mail addresses,
+        passwords and certificates. Security problems: see SECURITY.md, do not file them here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Project version or commit
+      placeholder: v1.0.0-rc.1 / commit hash
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Host setup (PowerShell)
+        - Guest driver provisioning
+        - GPU desktop rendering
+        - Hardware RDP encoding (helper / patches)
+        - Clipboard patches
+        - gpupv-ctl / deploy / rollback
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: GPU, AMD driver version, Windows build, guest distribution and kernel, Mesa and gnome-remote-desktop versions, RDP client.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: gpupv-ctl status output
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (sanitised)
+      description: For example `journalctl --user -u gnome-remote-desktop-headless.service --since "10 min ago"`.
+      render: text

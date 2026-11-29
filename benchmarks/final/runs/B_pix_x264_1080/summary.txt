@@ -1,0 +1,28 @@
+== B_pix_x264_1080   MOTION=6 HELPER= RES=1920x1080
+-- grd
+  !! (gnome-remote-desktop-daemon:915149): GLib-CRITICAL **: 02:54:15.156: g_close(fd:0) failed with EBADF. The tracking of file descriptors got messed up
+  t-11.390 m-17.390  Created x264 encode session for surface with size 1920x1080
+  t+10.459 m+4.459  AVC x264: 514 pictures (26 aux), 9205 kB (7272 kB aux); non-key main views: 462 after main (avg 3917 B), 25 after aux (avg 4880 B)
+  t+10.459 m+4.459  AVC x264 encode latency over 514 pictures: median 4.70 ms, p95 22.60 ms, p99 58.00 ms, max 99.01 ms
+  x264: key main views = 1 (frames 514 - aux 26 - P main 487)
+-- tap
+-- client
+  client.log: 489 frames AVC444v2=489
+  first frame 0.863 s after client start
+  gaps >100 ms: 146ms@t-11.334 m-17.334, 107ms@t-11.188 m-17.188, 161ms@t-11.081 m-17.081, 6369ms@t-10.837 m-16.837, 124ms@t-4.251 m-10.251, 216ms@t-3.908 m-9.908, 239ms@t-2.544 m-8.544, 127ms@t-2.113 m-8.113, 159ms@t-1.443 m-7.443, 201ms@t-0.816 m-6.816, 100ms@t+0.715 m-5.285, 144ms@t+6.069 m+0.069
+  max gap during motion: 100 ms; frames during motion: 329
+  last frames: m+0.048 m+0.069 m+0.213
+  client errors: 4, e.g. [02:54:38:592] [915271:000df8fd] [TRACE][com.freerdp.channels.rdpgfx.client] - [rdpgfx_read_h26[02:54:42:859] [915271:000df747] [ERROR][com.freerdp.utils.signal] - [fsig_term_handl
+  client alive at end: yes
+-- pixels (last shot)
+  alignment: best offset (0, 0) (Y PSNR 41.6 dB, next best 17.5 dB)
+  whole screen               PSNR  Y= 41.5  Cb= 37.9  Cr= 38.1 dB   chroma_off_by>16:   1.59%   max_chroma_err=92
+  coloured text swatches     PSNR  Y= 40.1  Cb= 35.1  Cr= 35.5 dB   chroma_off_by>16:   2.77%   max_chroma_err=92
+  gradients                  PSNR  Y= 40.6  Cb= 40.0  Cr= 39.8 dB   chroma_off_by>16:   1.15%   max_chroma_err=56
+  1-px chroma patterns       PSNR  Y= 42.2  Cb= 41.0  Cr= 39.5 dB   chroma_off_by>16:   0.16%   max_chroma_err=55
+  terminal text              PSNR  Y= 41.7  Cb= 35.9  Cr= 36.4 dB   chroma_off_by>16:   2.58%   max_chroma_err=65
+  code (syntax colours)      PSNR  Y= 41.5  Cb= 38.1  Cr= 37.9 dB   chroma_off_by>16:   1.63%   max_chroma_err=90
+-- processes
+  final SIGTERM: exited after 6 ms
+  descendants seen:
+  max memfd shm in daemon: 0; helper pids: 0, max fds per helper: 

@@ -1,0 +1,54 @@
+# Live auto-rollback test on the production unit (gpupv-ctl test-rollback), sanitised: UTC timestamps,
+# host name replaced by <host>, process ids replaced by placeholders, home directory by $HOME. systemd's
+# per-stop "Consumed ... CPU time" lines and the daemon's libEGL/TPM start-up noise are left out.
+#
+# Sequence: test-rollback writes GPUPV_TEST_FAIL_PREFLIGHT=1 into encoder.conf and restarts the unit; the
+# preflight then fails on every start; systemd retries every 3 s (RestartSec=3); the next start after the
+# 4th failure is refused (StartLimitBurst=4, "Start request repeated too quickly"), and only then OnFailure=
+# starts gpupv-auto-rollback.service, which removes the drop-in and starts the stock daemon.
+#
+# gpupv-ctl history.log for the same interval:
+2026-11-29T08:17:09Z [c1] test-rollback: crash loop provoked (mode avc444)
+2026-11-29T08:17:22Z [c2] auto-rollback TRIGGERED: unit failed/failed, result exit-code, configured avc444
+2026-11-29T08:17:23Z [c2] auto-rollback OK: stock pid <stock-daemon>
+#
+# journalctl --user -u gnome-remote-desktop-headless.service:
+2026-11-29T08:17:09Z <host> systemd[S1]: Stopping gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless)...
+2026-11-29T08:17:09Z <host> daemon[<custom-daemon>]: RDP server stopped
+2026-11-29T08:17:09Z <host> systemd[S1]: Stopped gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless).
+2026-11-29T08:17:09Z <host> systemd[S1]: Starting gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless)...
+2026-11-29T08:17:09Z <host> gpupv-preflight: gpupv-preflight: FAIL: GPUPV_TEST_FAIL_PREFLIGHT=1 in encoder.conf (deliberate crash-loop test)
+2026-11-29T08:17:09Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Control process exited, code=exited, status=1/FAILURE
+2026-11-29T08:17:09Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Failed with result 'exit-code'.
+2026-11-29T08:17:12Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Scheduled restart job, restart counter is at 1.
+2026-11-29T08:17:12Z <host> systemd[S1]: Starting gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless)...
+2026-11-29T08:17:12Z <host> gpupv-preflight: gpupv-preflight: FAIL: GPUPV_TEST_FAIL_PREFLIGHT=1 in encoder.conf (deliberate crash-loop test)
+2026-11-29T08:17:12Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Control process exited, code=exited, status=1/FAILURE
+2026-11-29T08:17:12Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Failed with result 'exit-code'.
+2026-11-29T08:17:15Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Scheduled restart job, restart counter is at 2.
+2026-11-29T08:17:15Z <host> systemd[S1]: Starting gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless)...
+2026-11-29T08:17:15Z <host> gpupv-preflight: gpupv-preflight: FAIL: GPUPV_TEST_FAIL_PREFLIGHT=1 in encoder.conf (deliberate crash-loop test)
+2026-11-29T08:17:15Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Control process exited, code=exited, status=1/FAILURE
+2026-11-29T08:17:15Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Failed with result 'exit-code'.
+2026-11-29T08:17:18Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Scheduled restart job, restart counter is at 3.
+2026-11-29T08:17:18Z <host> systemd[S1]: Starting gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless)...
+2026-11-29T08:17:18Z <host> gpupv-preflight: gpupv-preflight: FAIL: GPUPV_TEST_FAIL_PREFLIGHT=1 in encoder.conf (deliberate crash-loop test)
+2026-11-29T08:17:18Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Control process exited, code=exited, status=1/FAILURE
+2026-11-29T08:17:18Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Failed with result 'exit-code'.
+2026-11-29T08:17:22Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Scheduled restart job, restart counter is at 4.
+2026-11-29T08:17:22Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Start request repeated too quickly.
+2026-11-29T08:17:22Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Failed with result 'exit-code'.
+2026-11-29T08:17:22Z <host> systemd[S1]: Failed to start gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless).
+2026-11-29T08:17:22Z <host> systemd[S1]: gnome-remote-desktop-headless.service: Triggering OnFailure= dependencies.
+2026-11-29T08:17:22Z <host> systemd[S1]: Starting gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless)...
+2026-11-29T08:17:22Z <host> systemd[S1]: Started gnome-remote-desktop-headless.service - GNOME Remote Desktop (headless).
+2026-11-29T08:17:22Z <host> daemon[<stock-daemon>]: RDP server started
+#
+# journalctl --user -u gpupv-auto-rollback.service:
+2026-11-29T08:17:22Z <host> systemd[S1]: Starting gpupv-auto-rollback.service - gpupv: roll gnome-remote-desktop-headless.service back to the stock daemon...
+2026-11-29T08:17:22Z <host> sh[R1]: removed $HOME/.config/systemd/user/gnome-remote-desktop-headless.service.d/60-gpupv.conf
+2026-11-29T08:17:23Z <host> sh[R1]: stock daemon active (pid <stock-daemon>, /usr/libexec/gnome-remote-desktop-daemon), port 3389 listening
+2026-11-29T08:17:23Z <host> systemd[S1]: Finished gpupv-auto-rollback.service - gpupv: roll gnome-remote-desktop-headless.service back to the stock daemon.
+#
+# Result: crash loop provoked at 08:17:09Z, OnFailure triggered at 08:17:22Z, stock daemon serving port
+# 3389 at 08:17:23Z, i.e. 13-14 s after the provoked failure.

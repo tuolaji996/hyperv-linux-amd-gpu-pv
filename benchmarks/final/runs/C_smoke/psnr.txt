@@ -1,0 +1,9 @@
+-- shot 0 at START+30s
+same size
+alignment: best offset (0, 0) (Y PSNR 38.8 dB, next best 17.6 dB)
+whole screen               PSNR  Y= 38.9  Cb= 37.4  Cr= 37.6 dB   chroma_off_by>16:   1.66%   max_chroma_err=87
+coloured text swatches     PSNR  Y= 36.7  Cb= 34.4  Cr= 34.9 dB   chroma_off_by>16:   3.05%   max_chroma_err=87
+gradients                  PSNR  Y= 32.5  Cb= 40.9  Cr= 41.1 dB   chroma_off_by>16:   0.83%   max_chroma_err=39
+1-px chroma patterns       PSNR  Y= 41.4  Cb= 41.3  Cr= 39.6 dB   chroma_off_by>16:   0.14%   max_chroma_err=51
+terminal text              PSNR  Y= 39.8  Cb= 35.3  Cr= 35.8 dB   chroma_off_by>16:   2.70%   max_chroma_err=66
+code (syntax colours)      PSNR  Y= 40.8  Cb= 37.6  Cr= 37.4 dB   chroma_off_by>16:   1.72%   max_chroma_err=81

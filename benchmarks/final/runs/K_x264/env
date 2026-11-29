@@ -1,0 +1,4 @@
+MOTION=6
+GRD_BIN=<dev-tree>/combined/build/src/gnome-remote-desktop-daemon
+HELPER=
+RES=1920x1080

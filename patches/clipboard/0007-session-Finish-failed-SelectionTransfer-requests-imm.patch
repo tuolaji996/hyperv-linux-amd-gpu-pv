@@ -1,0 +1,51 @@
+From 47c82140f0595ab93141a2a60f5badd325d3f67c Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 05:17:27 +0000
+Subject: [PATCH 07/10] session: Finish failed SelectionTransfer requests
+ immediately
+
+When the client content could not be retrieved (client answered with
+CB_RESPONSE_FAIL, timeout, clipboard changed meanwhile, conversion
+failure), grd only called SelectionWriteDone with success = FALSE.
+Mutter ignores the success flag and keeps the transfer request until its
+15 s cleanup timeout, so the pasting application waited 15 s for an
+empty result, and applications reading the clipboard synchronously froze
+for that time.
+
+Request the pipe with SelectionWrite and close it right away, so the
+reader sees the end of the (empty) data immediately.
+---
+ src/grd-session.c | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/src/grd-session.c b/src/grd-session.c
+index 1305986..0c9ee69 100644
+--- a/src/grd-session.c
++++ b/src/grd-session.c
+@@ -990,6 +990,26 @@ grd_session_selection_write (GrdSession    *session,
+ 
+   if (!data || !size)
+     {
++      /**
++       * Mutter does not finish a SelectionTransfer request on a failed
++       * SelectionWriteDone, but only after its cleanup timeout (15 s), so the
++       * reading application would hang until then. Hand out the pipe and close
++       * it right away instead, so that the reader gets an empty result now.
++       */
++      if (grd_dbus_mutter_remote_desktop_session_call_selection_write_sync (
++            priv->remote_desktop_session, serial, NULL, &fd_variant, &fd_list,
++            NULL, NULL))
++        {
++          g_variant_get (fd_variant, "h", &fd_idx);
++          if (G_IS_UNIX_FD_LIST (fd_list) &&
++              fd_idx >= 0 && fd_idx < g_unix_fd_list_get_length (fd_list))
++            {
++              fd = g_unix_fd_list_get (fd_list, fd_idx, NULL);
++              if (fd != -1)
++                close (fd);
++            }
++        }
++
+       grd_dbus_mutter_remote_desktop_session_call_selection_write_done (
+         priv->remote_desktop_session, serial, FALSE, NULL, NULL, NULL);
+       return;

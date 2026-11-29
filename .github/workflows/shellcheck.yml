@@ -1,0 +1,67 @@
+# Lints the shell scripts in this repository. No GPU is involved.
+#
+# - shipped:  the user-facing scripts (setup.sh, deploy/ without its tests, scripts/, guest/, the helper
+#             wrappers in encoder/helper/) at --severity=error. This job is blocking.
+# - harness:  test and benchmark harness internals (tests/, deploy/tests/, encoder/helper/tests and tools,
+#             benchmarks/) at --severity=warning. Research-grade code; reported, but never fails the run.
+name: shellcheck
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shipped:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck shipped scripts (severity error)
+        run: |
+          set -eu
+          # tracked *.sh files plus extension-less files with a sh/bash shebang, limited to the pathspecs
+          list_sh() {
+            git ls-files -z -- "$@" | xargs -0 -r sh -c '
+              for f; do
+                [ -f "$f" ] || continue
+                case "$f" in
+                  *.sh) echo "$f" ;;
+                  *.*) ;;
+                  *) head -n1 "$f" | grep -Eq "^#!.*\b(ba|da)?sh\b" && echo "$f" ;;
+                esac
+              done; exit 0' sh
+          }
+          files=$(list_sh setup.sh 'deploy/*' ':(exclude)deploy/tests/*' 'scripts/*' 'guest/*' ':(glob)encoder/helper/*.sh')
+          if [ -z "$files" ]; then echo "no shell scripts"; exit 0; fi
+          shellcheck --version
+          echo "$files"
+          # shellcheck disable=SC2086
+          shellcheck --severity=error $files
+
+  harness:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck test/benchmark harness (severity warning, non-blocking)
+        run: |
+          set -eu
+          list_sh() {
+            git ls-files -z -- "$@" | xargs -0 -r sh -c '
+              for f; do
+                [ -f "$f" ] || continue
+                case "$f" in
+                  *.sh) echo "$f" ;;
+                  *.*) ;;
+                  *) head -n1 "$f" | grep -Eq "^#!.*\b(ba|da)?sh\b" && echo "$f" ;;
+                esac
+              done; exit 0' sh
+          }
+          files=$(list_sh 'tests/*' 'deploy/tests/*' 'encoder/helper/tests/*' 'encoder/helper/tools/*' 'benchmarks/*')
+          if [ -z "$files" ]; then echo "no shell scripts"; exit 0; fi
+          shellcheck --version
+          echo "$files"
+          # shellcheck disable=SC2086
+          shellcheck --severity=warning $files

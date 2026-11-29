@@ -1,0 +1,21 @@
+F7b_recycle_stopold_1 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=old
+F7b_recycle_stopold_2 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=old
+F7b_recycle_stopold_3 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=old
+F7c_recycle_stopnew_1 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=new
+F7c_recycle_stopnew_2 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=new
+F7c_recycle_stopnew_3 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=new
+F7d_recycle_stopnew_late_1 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=new DELAY=0.35
+F7d_recycle_stopnew_late_2 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=300 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_fault.sh WHICH=new DELAY=0.35
+F9a_reconnect_recovery_1 MOTION=20 FAULTS=3:STOP RECONNECT=3.25:2
+F9a_reconnect_recovery_2 MOTION=20 FAULTS=3:STOP RECONNECT=3.25:2
+F9a_reconnect_backoff_3 MOTION=20 FAULTS=3:KILL RECONNECT=5:2
+F9b_reconnect_recycle_1 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=150 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_disconnect.sh RECONNECT=8:2
+F9b_reconnect_recycle_2 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=150 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_disconnect.sh RECONNECT=8:2
+F9c_two_sessions_1 MOTION=20 RECONNECT=5:3
+F9c_two_sessions_2 MOTION=20 RECONNECT=5:3
+F9d_term_frozen_busy_1 MOTION=10 FAULTS=3:STOP TERM_GRD_AT=3.2
+F9d_term_frozen_busy_2 MOTION=10 FAULTS=3:STOP TERM_GRD_AT=3.2
+F9d_term_frozen_busy_3 MOTION=10 FAULTS=3:STOP TERM_GRD_AT=3.4
+F9d_term_frozen_idle_1 MOTION=6 FAULTS=7:STOP TERM_GRD_AT=8 SHOTS=0.3,1.5
+F9d_term_pending_sleep_1 MOTION=10 HELPER=$TESTS_DIR/fault/h_sleep.sh TERM_GRD_AT=1
+F8a_rotate_1 MOTION=12 CLIENT_FLAGS=+dynamic-resolution RESIZE_AT='4:--logical-monitor --primary --monitor Meta-0 --transform 90'

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="450" viewBox="0 0 860 450" role="img" aria-labelledby="t d" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+<title id="t">Client frame rate: average and 1 % low (higher is better)</title><desc id="d">Filled bar = average, outlined bar = 1 % low (1 / P99 frame interval). Client decodes in software.</desc>
+<rect x="0" y="0" width="860" height="450" fill="#ffffff" rx="6"/>
+<text x="78.0" y="28.0" font-size="17" text-anchor="start" font-weight="bold" fill="#222222">Client frame rate: average and 1 % low (higher is better)</text>
+<text x="78.0" y="50.0" font-size="12" text-anchor="start" font-weight="normal" fill="#555555">Filled bar = average, outlined bar = 1 % low (1 / P99 frame interval). Client decodes in software.</text>
+<line x1="78.0" y1="338.0" x2="840.0" y2="338.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="342.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">0</text>
+<line x1="78.0" y1="294.7" x2="840.0" y2="294.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="298.7" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">10</text>
+<line x1="78.0" y1="251.3" x2="840.0" y2="251.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="255.3" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">20</text>
+<line x1="78.0" y1="208.0" x2="840.0" y2="208.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="212.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">30</text>
+<line x1="78.0" y1="164.7" x2="840.0" y2="164.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="168.7" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">40</text>
+<line x1="78.0" y1="121.3" x2="840.0" y2="121.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="125.3" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">50</text>
+<line x1="78.0" y1="78.0" x2="840.0" y2="78.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="82.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">60</text>
+<line x1="78.0" y1="338.0" x2="840.0" y2="338.0" stroke="#888888" stroke-width="1"/>
+<text x="18.0" y="208.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333333" transform="rotate(-90 18.0 208.0)">frames per second</text>
+<text x="268.5" y="360.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">1080p</text>
+<rect x="178.5" y="119.4" width="21.0" height="218.6" fill="#8a8a8a"/>
+<text x="189.0" y="115.4" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">50.5</text>
+<rect x="199.5" y="234.8" width="21.0" height="103.2" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="210.0" y="230.8" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">23.8</text>
+<rect x="224.5" y="117.0" width="21.0" height="221.0" fill="#3b75af"/>
+<text x="235.0" y="113.0" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">51.0</text>
+<rect x="245.5" y="249.3" width="21.0" height="88.7" fill="#ffffff" stroke="#3b75af" stroke-width="1.5"/>
+<text x="256.0" y="245.3" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">20.5</text>
+<rect x="270.5" y="118.2" width="21.0" height="219.8" fill="#e1812c"/>
+<text x="281.0" y="114.2" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">50.7</text>
+<rect x="291.5" y="201.1" width="21.0" height="136.9" fill="#ffffff" stroke="#e1812c" stroke-width="1.5"/>
+<text x="302.0" y="197.1" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">31.6</text>
+<rect x="316.5" y="131.8" width="21.0" height="206.2" fill="#3a923a"/>
+<text x="327.0" y="127.8" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">47.6</text>
+<rect x="337.5" y="226.3" width="21.0" height="111.7" fill="#ffffff" stroke="#3a923a" stroke-width="1.5"/>
+<text x="348.0" y="222.3" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">25.8</text>
+<text x="649.5" y="360.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">1440p</text>
+<rect x="559.5" y="219.6" width="21.0" height="118.4" fill="#8a8a8a"/>
+<text x="570.0" y="215.6" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">27.3</text>
+<rect x="580.5" y="276.9" width="21.0" height="61.1" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="591.0" y="272.9" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">14.1</text>
+<rect x="605.5" y="226.1" width="21.0" height="111.9" fill="#3b75af"/>
+<text x="616.0" y="222.1" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">25.8</text>
+<rect x="626.5" y="290.8" width="21.0" height="47.2" fill="#ffffff" stroke="#3b75af" stroke-width="1.5"/>
+<text x="637.0" y="286.8" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">10.9</text>
+<rect x="651.5" y="215.0" width="21.0" height="123.0" fill="#e1812c"/>
+<text x="662.0" y="211.0" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">28.4</text>
+<rect x="672.5" y="264.6" width="21.0" height="73.4" fill="#ffffff" stroke="#e1812c" stroke-width="1.5"/>
+<text x="683.0" y="260.6" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">16.9</text>
+<rect x="697.5" y="212.9" width="21.0" height="125.1" fill="#3a923a"/>
+<text x="708.0" y="208.9" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">28.9</text>
+<rect x="718.5" y="260.0" width="21.0" height="78.0" fill="#ffffff" stroke="#3a923a" stroke-width="1.5"/>
+<text x="729.0" y="256.0" font-size="9" text-anchor="middle" font-weight="normal" fill="#222222">18.0</text>
+<rect x="78.0" y="390.0" width="12.0" height="12.0" fill="#8a8a8a"/>
+<text x="95.0" y="400.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">RFX Progressive (stock, CPU)</text>
+<rect x="338.0" y="390.0" width="12.0" height="12.0" fill="#3b75af"/>
+<text x="355.0" y="400.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">x264 AVC444v2 (CPU)</text>
+<rect x="78.0" y="408.0" width="12.0" height="12.0" fill="#e1812c"/>
+<text x="95.0" y="418.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">Hardware AVC420 (AMD)</text>
+<rect x="338.0" y="408.0" width="12.0" height="12.0" fill="#3a923a"/>
+<text x="355.0" y="418.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">Hardware AVC444v2 (AMD)</text>
+<rect x="618.0" y="390.0" width="12.0" height="12.0" fill="#ffffff" stroke="#222222" stroke-width="1.5"/>
+<text x="635.0" y="400.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">1 % low</text>
+<text x="78.0" y="436.0" font-size="10" text-anchor="start" font-weight="normal" fill="#666666">HW AVC444v2 1080p FPS is from follow-up runs (A2), see docs/benchmarks.md. FPS here is CPU/render-limited.</text>
+</svg>

@@ -1,0 +1,16 @@
+0001-rdp-Add-software-AVC-encode-session-using-x264.patch
+0002-rdp-Add-out-of-process-hardware-AVC-helper-with-watc.patch
+0003-rdp-Encode-AVC444v2-main-and-auxiliary-views-through.patch
+0004-rdp-Rework-the-hardware-AVC-helper-client-async-star.patch
+0005-rdp-Avoid-AVC444-dual-frames-with-the-hardware-helpe.patch
+0006-rdp-Retry-with-backoff-when-spawning-the-hardware-AV.patch
+0007-rdp-Rate-limit-instead-of-avoid-AVC444-dual-frames-w.patch
+0008-rdp-Spawn-the-hardware-AVC-helper-with-GSubprocess-a.patch
+0009-rdp-Limit-AVC444-auxiliary-views-only-while-the-live.patch
+0010-rdp-Harden-hardware-helper-failure-handling-limits-a.patch
+0011-rdp-Request-and-verify-the-IDR-picture-that-starts-e.patch
+0012-rdp-Classify-and-report-hardware-helper-failures-mor.patch
+0013-rdp-Seal-the-shared-picture-memfd-and-give-the-helpe.patch
+0014-rdp-Verify-a-requested-IDR-picture-in-the-bitstream.patch
+0015-rdp-Fix-helper-comments-neutral-copyright-on-the-hel.patch
+0016-rdp-Default-to-per-view-references-scheme-2-for-the-.patch

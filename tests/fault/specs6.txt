@@ -1,0 +1,12 @@
+R0_ref_cpuchrome_reconnect MOTION=20 RECONNECT=5:3 CHROME_FLAGS=--disable-gpu
+F9a_reconnect_recovery_c1 MOTION=20 FAULTS=3:STOP RECONNECT=3.25:2 CHROME_FLAGS=--disable-gpu
+F9a_reconnect_recovery_c2 MOTION=20 FAULTS=3:STOP RECONNECT=3.25:2 CHROME_FLAGS=--disable-gpu
+F9a_reconnect_recovery_c3 MOTION=20 FAULTS=3:STOP RECONNECT=3.1:1 CHROME_FLAGS=--disable-gpu
+F9a_reconnect_backoff_c1 MOTION=20 FAULTS=3:KILL RECONNECT=5:2 CHROME_FLAGS=--disable-gpu
+F9b_reconnect_recycle_c1 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=150 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_disconnect.sh RECONNECT=8:2 CHROME_FLAGS=--disable-gpu
+F9b_reconnect_recycle_c2 MOTION=20 GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=150 FAULT_SCRIPT=$TESTS_DIR/fault/recycle_disconnect.sh RECONNECT=8:2 CHROME_FLAGS=--disable-gpu
+F9c_two_sessions_c1 MOTION=20 RECONNECT=5:3 CHROME_FLAGS=--disable-gpu
+F8a_rotate_c1 MOTION=12 CLIENT_FLAGS=+dynamic-resolution RESIZE_AT='4:--logical-monitor --primary --monitor Meta-0 --transform 90' CHROME_FLAGS=--disable-gpu
+F8b_rotate_recovery_c1 MOTION=12 CLIENT_FLAGS=+dynamic-resolution FAULTS=4:STOP RESIZE_AT='4.2:--logical-monitor --primary --monitor Meta-0 --transform 90' CHROME_FLAGS=--disable-gpu
+F8c_rotate_after_recycle_c1 MOTION=12 CLIENT_FLAGS=+dynamic-resolution GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=150 RESIZE_AT='4:--logical-monitor --primary --monitor Meta-0 --transform 90' CHROME_FLAGS=--disable-gpu
+F8d_reconnect_1280_c1 MOTION=20 RECONNECT=5:3 CLIENT2_RES=1280x720 CHROME_FLAGS=--disable-gpu

@@ -1,0 +1,28 @@
+== K_x264   MOTION=6 HELPER= RES=1920x1080
+-- grd
+  !! (gnome-remote-desktop-daemon:952841): GLib-CRITICAL **: 03:21:10.053: g_close(fd:0) failed with EBADF. The tracking of file descriptors got messed up
+  t-11.603 m-17.603  Created x264 encode session for surface with size 1920x1080
+  t+10.216 m+4.216  AVC x264: 626 pictures (35 aux), 12055 kB (9896 kB aux); non-key main views: 556 after main (avg 3582 B), 34 after aux (avg 4861 B)
+  t+10.216 m+4.216  AVC x264 encode latency over 626 pictures: median 4.10 ms, p95 14.35 ms, p99 20.90 ms, max 45.45 ms
+  x264: key main views = 1 (frames 626 - aux 35 - P main 590)
+-- tap
+-- client
+  client.log: 592 frames AVC444v2=592
+  first frame 0.650 s after client start
+  gaps >100 ms: 122ms@t-11.564 m-17.564, 125ms@t-11.347 m-17.347, 6434ms@t-11.142 m-17.142, 115ms@t-4.708 m-10.708, 105ms@t-3.748 m-9.748, 122ms@t+1.063 m-4.937
+  max gap during motion: 122 ms; frames during motion: 336
+  last frames: m+0.064 m+0.080 m+0.178
+  client errors: 4, e.g. [03:21:33:387] [952905:000e8c06] [TRACE][com.freerdp.channels.rdpgfx.client] - [rdpgfx_send_frame_acknowledge_pdu]: SendFrameAcknowledgePdu: [03:21:37:538] [952905:000e8a49] [ERROR
+  client alive at end: yes
+-- pixels (last shot)
+  alignment: best offset (0, 0) (Y PSNR 41.4 dB, next best 17.5 dB)
+  whole screen               PSNR  Y= 41.3  Cb= 37.9  Cr= 38.1 dB   chroma_off_by>16:   1.59%   max_chroma_err=90
+  coloured text swatches     PSNR  Y= 40.1  Cb= 35.1  Cr= 35.5 dB   chroma_off_by>16:   2.76%   max_chroma_err=89
+  gradients                  PSNR  Y= 36.3  Cb= 39.9  Cr= 39.8 dB   chroma_off_by>16:   1.16%   max_chroma_err=49
+  1-px chroma patterns       PSNR  Y= 43.1  Cb= 41.7  Cr= 39.9 dB   chroma_off_by>16:   0.09%   max_chroma_err=52
+  terminal text              PSNR  Y= 41.6  Cb= 35.8  Cr= 36.4 dB   chroma_off_by>16:   2.58%   max_chroma_err=74
+  code (syntax colours)      PSNR  Y= 41.4  Cb= 38.1  Cr= 37.8 dB   chroma_off_by>16:   1.65%   max_chroma_err=90
+-- processes
+  final SIGTERM: exited after 6 ms
+  descendants seen:
+  max memfd shm in daemon: 0; helper pids: 0, max fds per helper: 

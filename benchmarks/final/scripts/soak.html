@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><title>soak</title>
+<style>html,body{margin:0;overflow:hidden;background:#fff}#f{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0}</style></head>
+<body><iframe id="f"></iframe>
+<script>
+// soak.html?start=<epoch ms>&cycles=6 : Part C mixed workload, phases repeat every 300 s (schedule in phases.json too)
+const q = new URLSearchParams(location.search), start = +q.get('start'), cycles = +(q.get('cycles') || 6);
+const TD = new URL('../../../tests/', location.href).pathname;   // repository tests/ directory
+const T = TD + 'pix/testpage.html', R1 = TD + 'fault/r1.html',
+      PG = TD + 'pix/page.html';
+// [from s, to s, name, url (null = keep current document)]
+const P = [[0, 40, 'scroll', () => 'file://' + PG],
+           [40, 70, 'idle30', () => 'file://' + T],
+           [70, 110, 'anim', (c0) => 'file://' + T + '?until=' + (c0 + 110000)],
+           [110, 130, 'idle20', null],
+           [130, 170, 'ctext10', () => 'file://' + R1 + '?hz=10&mode=ctext&bg=1'],
+           [170, 210, 'ctext1', () => 'file://' + R1 + '?hz=1&mode=ctext&bg=1'],
+           [210, 240, 'gtkwin', () => 'file://' + T],
+           [240, 300, 'idle60', null]];
+const f = document.getElementById('f'); let cur = '';
+function tick() {
+  const e = (Date.now() - start) / 1000;
+  let key, url;
+  if (e >= cycles * 300) { key = 'final'; url = 'file://' + T; }
+  else {
+    const c = Math.floor(e / 300), s = e - c * 300, c0 = start + c * 300000;
+    const p = P.find(p => s >= p[0] && s < p[1]);
+    if (!p[3]) return;           // keep the current document (idle after motion / after window close)
+    key = c + ':' + p[2]; url = p[3](c0);
+  }
+  if (key !== cur) { cur = key; f.src = url; }
+}
+tick(); setInterval(tick, 100);
+</script></body></html>

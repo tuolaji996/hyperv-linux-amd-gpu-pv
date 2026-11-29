@@ -1,0 +1,5 @@
+FAULTS=3:STOP
+MOTION=6
+GRD_BIN=<dev-tree>/combined/build/src/gnome-remote-desktop-daemon
+HELPER=$GPUPV_WORK/helper-next/helper-bwrap.sh
+RES=1920x1080

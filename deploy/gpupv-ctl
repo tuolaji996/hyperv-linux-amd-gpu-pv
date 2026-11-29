@@ -1,0 +1,826 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# gpupv-ctl: switch gnome-remote-desktop-headless.service between the stock daemon and the custom
+# hardware-encoding daemon (snapshot in ~/.local/lib/gpupv/current), check health, roll back.
+# Single bash script; python3 (stdlib only) is used for the RDP negotiation probe.
+# See `gpupv-ctl help`. Source of truth: deploy/gpupv-ctl in the project repository (installed by install.sh).
+set -uo pipefail
+umask 022
+CTL_VERSION=1.0
+
+# ---------------------------------------------------------------------------------------------------
+# Parameters. The GPUPV_* overrides exist ONLY for testing against a test unit; never set them for
+# the live service.
+UNIT=${GPUPV_UNIT:-gnome-remote-desktop-headless.service}
+PORT=${GPUPV_PORT:-3389}
+UNIT_DIR=${GPUPV_UNIT_DIR:-$HOME/.config/systemd/user}
+DROPIN_DIR=${GPUPV_DROPIN_DIR:-$UNIT_DIR/$UNIT.d}
+DROPIN_NAME=60-gpupv.conf
+DROPIN=$DROPIN_DIR/$DROPIN_NAME
+CONF_DIR=${GPUPV_CONF_DIR:-$HOME/.config/gpupv}
+CONF=$CONF_DIR/encoder.conf
+LIB=${GPUPV_LIB_DIR:-$HOME/.local/lib/gpupv}
+STATE=${GPUPV_STATE_DIR:-$HOME/.local/state/gpupv}
+HIST=$STATE/history.log
+LOCK=$STATE/switch.lock
+ROLLBACK_UNIT=${GPUPV_ROLLBACK_UNIT:-gpupv-auto-rollback.service}
+DAEMON_ARGS=${GPUPV_DAEMON_ARGS:---headless}
+EXEC_PREFIX=${GPUPV_EXEC_PREFIX:-}            # tests: wrapper giving the daemon a private bus
+STABLE_SECS=${GPUPV_STABLE_SECS:-10}           # unit must stay up with an unchanged main PID this long
+START_TIMEOUT=${GPUPV_START_TIMEOUT:-300}           # gpupv-ctl: max wait for systemctl restart (> TimeoutStartSec)
+PORT_WAIT=${GPUPV_PORT_WAIT:-60}               # ExecStartPost: seconds to wait for the RDP port (mutter must be up)
+BOOT_PORT_WAIT=${GPUPV_BOOT_PORT_WAIT:-180}    # ... while the system uptime is below BOOT_WINDOW (see cmd_port_check)
+BOOT_WINDOW=${GPUPV_BOOT_WINDOW:-300}
+SL_INTERVAL=${GPUPV_START_LIMIT_INTERVAL:-1200} # StartLimitIntervalSec= in the drop-in
+SL_BURST=${GPUPV_START_LIMIT_BURST:-4}         # StartLimitBurst= in the drop-in
+RESTART_SEC=${GPUPV_RESTART_SEC:-3}
+START_TIMEOUT_UNIT=${GPUPV_UNIT_START_TIMEOUT:-240} # TimeoutStartSec= in the drop-in (> BOOT_PORT_WAIT; covers ExecStartPost)
+HELPER_COMM=grd-vaenc-next
+WRAPPER_PREF="helper-bwrap.sh helper-ns.sh"   # tried in this order; the first that works under systemd --user wins
+WRAPPER=""                                     # set by check_prereqs
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+
+EXIT_OK=0 EXIT_USAGE=1 EXIT_ENV=2 EXIT_PREREQ=3 EXIT_BUSY=4 EXIT_RESTORED=5 EXIT_STOCK_FALLBACK=6 EXIT_DOWN=7
+
+# ---------------------------------------------------------------------------------------------------
+# Output
+if [ -t 1 ] && [ -z "${NO_COLOR+x}" ]; then
+  C_R=$'\e[1;31m' C_G=$'\e[32m' C_Y=$'\e[33m' C_B=$'\e[1m' C_D=$'\e[2m' C_N=$'\e[0m'
+else
+  C_R='' C_G='' C_Y='' C_B='' C_D='' C_N=''
+fi
+if [ -t 2 ] && [ -z "${NO_COLOR+x}" ]; then E_R=$'\e[1;31m' E_Y=$'\e[33m' E_N=$'\e[0m'; else E_R='' E_Y='' E_N=''; fi
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '  %s[ OK ]%s %s\n' "$C_G" "$C_N" "$*"; }
+bad()  { printf '  %s[FAIL]%s %s\n' "$C_R" "$C_N" "$*"; }
+note() { printf '  %s[info]%s %s\n' "$C_D" "$C_N" "$*"; }
+warn() { printf '%sgpupv-ctl: WARNING:%s %s\n' "$E_Y" "$E_N" "$*" >&2; }
+err()  { printf '%sgpupv-ctl: ERROR:%s %s\n' "$E_R" "$E_N" "$*" >&2; }
+loud() { printf '\n%s!!!!!!!!!! %s !!!!!!!!!!%s\n\n' "$C_R" "$*" "$C_N"; }
+hist() { mkdir -p "$STATE" 2>/dev/null && printf '%s [%s] %s\n' "$(date -Is)" "$$" "$*" >> "$HIST" 2>/dev/null; }
+row()  { printf '%s%-19s%s %s\n' "$C_B" "$1" "$C_N" "$2"; }
+
+# ---------------------------------------------------------------------------------------------------
+# Environment (SSH without a graphical session, env -i, systemd units)
+ensure_user_manager() {
+  local uid; uid=$(id -u)
+  if [ -z "${XDG_RUNTIME_DIR:-}" ]; then export XDG_RUNTIME_DIR=/run/user/$uid; fi
+  if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+  fi
+  if [ ! -d "$XDG_RUNTIME_DIR" ] || ! systemctl --user show-environment >/dev/null 2>&1; then
+    err "the systemd user manager for uid $uid is not reachable (XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR)."
+    err "It runs only while the user has a session (the headless GNOME session normally provides one)."
+    err "Check: systemctl status user@$uid.service   (as root/sudo), loginctl show-user $(id -un) -p Linger"
+    exit $EXIT_ENV
+  fi
+}
+sc()   { systemctl --user "$@"; }
+prop() { systemctl --user show -p "$1" --value "$UNIT" 2>/dev/null; }
+
+# ---------------------------------------------------------------------------------------------------
+# Configuration files
+mode_desc() {
+  case $1 in
+    avc444)   echo "avc444 (custom daemon, hardware AVC444v2 via helper, reference scheme 2)";;
+    avc420)   echo "avc420 (custom daemon, hardware AVC420 via helper)";;
+    software) echo "software (custom daemon, x264 software AVC444/AVC420, no helper)";;
+    stock)    echo "stock (RFX, original service)";;
+    *)        echo "$1 (unknown)";;
+  esac
+}
+conf_get() {  # conf_get <file> <key>
+  [ -r "$1" ] && sed -n "s/^$2=//p" "$1" | tail -n 1
+}
+configured_mode() {
+  if [ ! -e "$DROPIN" ]; then echo stock; return; fi
+  local m; m=$(conf_get "$CONF" GPUPV_MODE)
+  echo "${m:-inconsistent}"
+}
+current_snapshot() { readlink "$LIB/current" 2>/dev/null || true; }
+
+gen_conf() {  # gen_conf <mode>
+  local h=$LIB/current/helper/${WRAPPER:-helper-bwrap.sh}
+  echo "# Managed by gpupv-ctl - do not edit. Loaded by $DROPIN_NAME (EnvironmentFile=)."
+  echo "# The daemon never gets GALLIUM_DRIVER/LIBVA_DRIVER_NAME/...: 50-no-d3d12.conf unsets them."
+  echo "GPUPV_MODE=$1"
+  echo "GPUPV_SNAPSHOT=$(current_snapshot)"
+  echo "GPUPV_PORT=$PORT"
+  case $1 in
+    avc444) echo "GPUPV_WRAPPER=$WRAPPER"; echo "GRD_AVC_HW_HELPER=$h"; echo "GRD_AVC_HW_REF_SCHEME=2";;
+    avc420) echo "GPUPV_WRAPPER=$WRAPPER"; echo "GRD_AVC_HW_HELPER=$h"; echo "GRD_AVC_HW_AVC420=1";;
+    software) ;;
+  esac
+}
+gen_dropin() {
+  cat <<EOF
+# Managed by gpupv-ctl - do not edit. Created by \`gpupv-ctl avc444|avc420|software\`, removed by
+# \`gpupv-ctl rollback\` and by $ROLLBACK_UNIT (OnFailure=). Sorts after 50-no-d3d12.conf, whose
+# UnsetEnvironment= keeps applying (also to variables from the EnvironmentFile).
+# Manual removal: rm $DROPIN && systemctl --user daemon-reload && systemctl --user restart $UNIT
+[Unit]
+StartLimitIntervalSec=$SL_INTERVAL
+StartLimitBurst=$SL_BURST
+OnFailure=$ROLLBACK_UNIT
+
+[Service]
+EnvironmentFile=$CONF
+ExecStartPre=$LIB/current/libexec/gpupv-preflight
+ExecStart=
+ExecStart=${EXEC_PREFIX:+$EXEC_PREFIX }$LIB/current/bin/gnome-remote-desktop-daemon $DAEMON_ARGS
+ExecStartPost=$SELF port-check $PORT $PORT_WAIT
+# RestartMode=direct: between automatic restarts the unit does not pass through "failed", so OnFailure=
+# fires only on the final failure (start-limit-hit, or a failure Restart= does not cover), not on every crash.
+RestartSec=$RESTART_SEC
+RestartMode=direct
+TimeoutStartSec=$START_TIMEOUT_UNIT
+EOF
+}
+write_atomic() {  # write_atomic <path>  (content on stdin)
+  local d b tmp; d=$(dirname "$1"); b=$(basename "$1")
+  mkdir -p "$d" || return 1
+  tmp=$d/.$b.tmp.$$      # does not end in .conf: systemd never reads it
+  cat > "$tmp" && sync "$tmp" 2>/dev/null; mv -f "$tmp" "$1"
+}
+
+gen_rollback_unit() {
+  local envs="" v
+  for v in GPUPV_UNIT GPUPV_PORT GPUPV_UNIT_DIR GPUPV_DROPIN_DIR GPUPV_CONF_DIR GPUPV_LIB_DIR GPUPV_STATE_DIR \
+           GPUPV_ROLLBACK_UNIT GPUPV_STABLE_SECS; do
+    [ -n "${!v:-}" ] && envs+="Environment=$v=${!v}"$'\n'
+  done
+  cat <<EOF
+# Managed by gpupv-ctl (gpupv-ctl install-units). Started by OnFailure= of $DROPIN_NAME when
+# $UNIT enters the failed state (crash loop, start-limit-hit, failed preflight).
+# Restores the stock daemon. Depends on nothing from ~/.local/lib/gpupv; if gpupv-ctl itself is
+# missing or fails, the inline fallback removes the drop-in and restarts the stock service.
+[Unit]
+Description=gpupv: roll $UNIT back to the stock daemon
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+TimeoutStartSec=300
+${envs}ExecStart=/bin/sh -c 'if [ -x "$SELF" ] && "$SELF" rollback --auto; then exit 0; fi; echo "gpupv-ctl unusable, inline fallback rollback" >&2; rm -f "$DROPIN"; systemctl --user daemon-reload; systemctl --user reset-failed "$UNIT"; systemctl --user restart "$UNIT"'
+EOF
+}
+cmd_install_units() {
+  ensure_user_manager
+  local f=$UNIT_DIR/$ROLLBACK_UNIT
+  case $ROLLBACK_UNIT in gpupv-*) ;; *) err "refusing to write unit $ROLLBACK_UNIT (must start with gpupv-)"; return 1;; esac
+  if [ -f "$f" ] && cmp -s "$f" <(gen_rollback_unit); then return 0; fi
+  gen_rollback_unit | write_atomic "$f" && sc daemon-reload && say "installed $f"
+}
+
+# ---------------------------------------------------------------------------------------------------
+# Process / port helpers
+main_pid() { local p; p=$(prop MainPID); [ "${p:-0}" -gt 0 ] 2>/dev/null && echo "$p"; }
+is_descendant() {  # is_descendant <pid> <ancestor>
+  local p=$1 i
+  for i in 1 2 3 4 5 6; do
+    [ "$p" = "$2" ] && return 0
+    p=$(awk '/^PPid:/{print $2}' "/proc/$p/status" 2>/dev/null); [ -n "$p" ] && [ "$p" -gt 1 ] || return 1
+  done
+  return 1
+}
+port_owner() {  # pid owning the listening socket on $1 (own processes only)
+  ss -Hltnp "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | head -n 1 | cut -d= -f2
+}
+port_listening() { [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ]; }
+daemon_pid() {  # the process listening on the port, else the main PID
+  local o m; m=$(main_pid); o=$(port_owner "$PORT")
+  if [ -n "$o" ] && [ -n "$m" ] && is_descendant "$o" "$m"; then echo "$o"; else echo "$m"; fi
+}
+proc_path() {  # executable of a pid; for interpreted scripts the script path
+  local exe a
+  exe=$(readlink -f "/proc/$1/exe" 2>/dev/null) || return 1
+  case $exe in
+    */python3*|*/bash|*/dash|*/sh)
+      while IFS= read -r a; do
+        case $a in -*) continue;; esac
+        [ -f "$a" ] && { readlink -f "$a"; return 0; }
+        break
+      done < <(tr '\0' '\n' < "/proc/$1/cmdline" 2>/dev/null | tail -n +2) ;;
+  esac
+  echo "$exe"
+}
+is_custom_path() { local l; l=$(readlink -f "$LIB" 2>/dev/null) || return 1; case $1 in "$l"/*) return 0;; esac; return 1; }
+proc_env() { tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | head -n 1; }
+# helper processes below the daemon: direct child (helper-ns.sh execs down to the helper) or the child of a
+# bwrap process that is the daemon's child (helper-bwrap.sh: daemon -> bwrap -> grd-vaenc-next)
+helper_pids() {  # helper_pids <daemon pid>
+  local h; for h in $(pgrep -x "$HELPER_COMM" 2>/dev/null); do is_descendant "$h" "$1" && echo "$h"; done
+}
+n_clients() { ss -Htn state established "( sport = :$PORT )" 2>/dev/null | wc -l; }
+start_epoch() { systemctl --user show -p ExecMainStartTimestamp --timestamp=unix --value "$UNIT" 2>/dev/null | tr -d '@'; }
+fmt_dur() { local s=$1; printf '%dd %02dh %02dm %02ds' $((s/86400)) $((s%86400/3600)) $((s%3600/60)) $((s%60)) | sed 's/^0d //'; }
+unit_journal() {  # unit_journal <since> [extra journalctl args]
+  local since=$1; shift
+  journalctl --user -u "$UNIT" --since "$since" --no-pager -q -o short-iso "$@" 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------------------------------
+# RDP probe (python3 stdlib): TPKT + X.224 Connection Request with RDP_NEG_REQ (SSL|HYBRID), then the
+# TLS handshake if the server selected a TLS based protocol. Sends no cookie, no user name, no
+# credentials; closes right after the TLS handshake (before CredSSP).
+PROBE_PY='
+import socket, ssl, struct, sys, hashlib
+host, port, tmo = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
+def recvn(s, n):
+    b = b""
+    while len(b) < n:
+        c = s.recv(n - len(b))
+        if not c: raise EOFError("connection closed after %d bytes" % len(b))
+        b += c
+    return b
+try:
+    neg = struct.pack("<BBHI", 0x01, 0x00, 8, 0x00000003)
+    x224 = bytes([6 + len(neg), 0xE0, 0, 0, 0, 0, 0]) + neg
+    s = socket.create_connection((host, port), tmo); s.settimeout(tmo)
+    s.sendall(struct.pack(">BBH", 3, 0, 4 + len(x224)) + x224)
+    ver, _, length = struct.unpack(">BBH", recvn(s, 4))
+    if ver != 3 or not 11 <= length <= 4096: raise ValueError("not a TPKT reply (version %d, length %d)" % (ver, length))
+    body = recvn(s, length - 4)
+    if body[1] & 0xF0 != 0xD0: raise ValueError("X.224 reply is not a Connection Confirm (0x%02x)" % body[1])
+    if len(body) < 15: print("OK x224=CC (no RDP_NEG_RSP: standard RDP security)"); sys.exit(0)
+    typ, flags, ln, val = struct.unpack("<BBHI", body[7:15])
+    if typ == 0x03: raise ValueError("RDP_NEG_FAILURE code %d" % val)
+    if typ != 0x02: raise ValueError("unexpected negotiation type %d" % typ)
+    names = {0: "RDP", 1: "SSL", 2: "HYBRID", 8: "HYBRID_EX"}
+    proto = names.get(val, str(val))
+    if val in (1, 2, 8):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        t = ctx.wrap_socket(s); cert = t.getpeercert(binary_form=True)
+        print("OK x224=CC protocol=%s tls=%s cert_sha256=%s" % (proto, t.version(), hashlib.sha256(cert).hexdigest()[:16]))
+        t.close()
+    else:
+        print("OK x224=CC protocol=%s" % proto); s.close()
+except Exception as e:
+    print("FAIL %s: %s" % (type(e).__name__, e)); sys.exit(1)
+'
+rdp_probe() { python3 -I -c "$PROBE_PY" 127.0.0.1 "$PORT" "${1:-5}"; }
+
+# ExecStartPost: wait until the RDP port is listening, owned by the unit's main process (or a child).
+# grd opens the port only once mutter's RemoteDesktop/ScreenCast D-Bus services exist. On an interactive
+# switch the headless gnome-shell is already up and the port appears within ~2 s, so a short wait (60 s)
+# detects a hung daemon quickly. Right after boot the shell may still be starting (GPU-PV init, first-login
+# work), and a 60 s window could fail the start for nothing; 4 such failures would roll back to stock.
+# So while the system has been up for less than BOOT_WINDOW (300 s) the wait is at least BOOT_PORT_WAIT
+# (180 s). TimeoutStartSec= (240 s) covers ExecStartPost and stays above it; StartLimitIntervalSec= (1200 s)
+# stays above 5 x (TimeoutStartSec + RestartSec), so even starts that all time out still hit the limit.
+cmd_port_check() {
+  local port=${1:-$PORT} wait=${2:-$PORT_WAIT} i o up
+  up=$(cut -d. -f1 /proc/uptime)
+  if [ "$up" -lt "$BOOT_WINDOW" ] && [ "$wait" -lt "$BOOT_PORT_WAIT" ]; then
+    echo "gpupv port-check: system up ${up}s (< ${BOOT_WINDOW}s): waiting up to ${BOOT_PORT_WAIT}s instead of ${wait}s"
+    wait=$BOOT_PORT_WAIT
+  fi
+  for ((i = 0; i < wait * 2; i++)); do
+    o=$(port_owner "$port")
+    if [ -n "$o" ]; then
+      if [ -z "${MAINPID:-}" ] || is_descendant "$o" "$MAINPID"; then
+        echo "gpupv port-check: port $port listening (pid $o)"; return 0
+      fi
+      echo "gpupv port-check: port $port is owned by pid $o, not by this unit (main pid ${MAINPID:-?})" >&2
+      return 1
+    fi
+    sleep 0.5
+  done
+  echo "gpupv port-check: FAIL: nothing listens on port $port after ${wait}s" >&2
+  return 1
+}
+
+# ---------------------------------------------------------------------------------------------------
+FATAL_RE='Failed to start RDP server|Failed to bind|[Bb]inding failed|Segmentation fault|core dumped|code=dumped|\*\* ERROR|Failed to load shader|gpupv-preflight: FAIL|port-check: FAIL|start-limit-hit|Aborted \(core'
+# health_check <expect: custom|stock> <since-epoch>  -> 0 healthy
+health_check() {
+  local expect=$1 since=$2 rc=0 i pid0 nr0 pid nr st dp path probe fatal
+  say "${C_B}Health check of $UNIT (expect $expect daemon, port $PORT, ${STABLE_SECS}s stability window)${C_N}"
+  st=$(prop ActiveState)
+  if [ "$st" != active ]; then bad "unit is $st/$(prop SubState) (result $(prop Result))"; return 1; fi
+  ok "unit active"
+  pid0=$(main_pid); nr0=$(prop NRestarts)
+  for ((i = 0; i < STABLE_SECS; i++)); do
+    sleep 1
+    st=$(prop ActiveState); pid=$(main_pid); nr=$(prop NRestarts)
+    if [ "$st" != active ] || [ "$pid" != "$pid0" ] || [ "$nr" != "$nr0" ]; then
+      bad "unstable after ${i}s: state $st, main pid $pid0 -> ${pid:-none}, restarts $nr0 -> $nr"; return 1
+    fi
+  done
+  ok "stable for ${STABLE_SECS}s (main pid $pid0, restarts $nr0)"
+  dp=$(port_owner "$PORT")
+  if [ -z "$dp" ]; then bad "nothing listens on port $PORT"; rc=1
+  elif ! is_descendant "$dp" "$pid0"; then bad "port $PORT is owned by pid $dp, not by the unit (main pid $pid0)"; rc=1
+  else ok "port $PORT listening (pid $dp)"; fi
+  path=$(proc_path "${dp:-$pid0}")
+  if [ "$expect" = custom ]; then
+    if is_custom_path "$path"; then ok "custom daemon running: $path"; else bad "expected the custom daemon, running: $path"; rc=1; fi
+  else
+    if is_custom_path "$path"; then bad "expected the stock daemon, running: $path"; rc=1; else ok "stock daemon running: $path"; fi
+  fi
+  if [ -n "$dp" ]; then
+    probe=$(rdp_probe 5)
+    if [[ $probe == OK* ]]; then ok "RDP negotiation probe: ${probe#OK }"; else bad "RDP negotiation probe: $probe"; rc=1; fi
+  fi
+  fatal=$(unit_journal "@$since" | grep -E "$FATAL_RE" | tail -n 5)
+  if [ -n "$fatal" ]; then bad "fatal messages in the journal since the restart:"; sed 's/^/           /' <<<"$fatal"; rc=1
+  else ok "journal since restart free of fatal errors"; fi
+  return $rc
+}
+
+# ---------------------------------------------------------------------------------------------------
+# Prerequisites (checked BEFORE anything is changed)
+check_prereqs() {  # check_prereqs <mode>
+  local m=$1 rc=0 s d h hd amd rn
+  say "${C_B}Prerequisites for $m${C_N}"
+  s=$(current_snapshot)
+  if [ -z "$s" ] || [ ! -d "$LIB/current" ]; then bad "no snapshot: $LIB/current missing (run install.sh)"; return 1; fi
+  ok "snapshot $s"
+  d=$LIB/current/bin/gnome-remote-desktop-daemon
+  if [ -x "$d" ] && timeout 10 "$d" --version >/dev/null 2>&1; then ok "daemon runs: $("$d" --version 2>&1 | head -n 1)"
+  else bad "daemon $d missing or not runnable"; rc=1; fi
+  [ -x "$LIB/current/libexec/gpupv-preflight" ] && ok "preflight script present" || { bad "$LIB/current/libexec/gpupv-preflight missing"; rc=1; }
+  [ -f "$UNIT_DIR/$ROLLBACK_UNIT" ] || note "$ROLLBACK_UNIT not installed yet (installed now)"
+  if [ "$m" = avc444 ] || [ "$m" = avc420 ]; then
+    hd=$LIB/current/helper
+    [ -x "$hd/grd-vaenc-next" ] && ok "helper binary" || { bad "$hd/grd-vaenc-next missing/not executable"; rc=1; }
+    amd=$(conf_get "$hd/helper-ns.conf" AMD_SO_DIR)
+    # The helper wrappers mount AMD_SO_DIR over the whole driver directory, so it must hold BOTH the D3D12
+    # user-mode driver and the encoder library; otherwise every session silently falls back to x264.
+    local so missing=""
+    for so in amdxc64.so libamdenc64.so; do [ -n "$amd" ] && [ -f "$amd/$so" ] || missing="$missing $so"; done
+    if [ -z "$missing" ]; then ok "AMD driver libraries $amd/{amdxc64.so,libamdenc64.so}"
+    else bad "AMD_SO_DIR=${amd:-unset} (in $hd/helper-ns.conf) lacks:$missing (it must contain both amdxc64.so and libamdenc64.so)"; rc=1; fi
+    if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then ok "/dev/dxg accessible"; else bad "/dev/dxg not accessible"; rc=1; fi
+    rn=/dev/dri/renderD128
+    if [ -r "$rn" ] && [ -w "$rn" ]; then ok "$rn accessible"; else bad "$rn not accessible"; rc=1; fi
+    # The wrapper's namespace + bind mount must work where the daemon runs: under systemd --user. Ubuntu's
+    # AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) denies `unshare -Urm` to unconfined services
+    # even when it works in an interactive shell; bwrap is allowed by the stock bwrap-userns-restrict profile.
+    # Each wrapper runs with a no-op helper (NEXT_HELPER_BIN=/bin/true, no fds 3/4 needed) in a transient
+    # user unit; the first that works (helper-bwrap.sh preferred) is the one written to encoder.conf.
+    local w nserr
+    WRAPPER=""
+    for w in $WRAPPER_PREF; do
+      h=$hd/$w
+      [ -e "$h" ] || { note "wrapper $w not in this snapshot"; continue; }
+      if [ -x "$h" ] && nserr=$(timeout 30 systemd-run --user --wait --pipe --quiet --collect --unit="gpupv-prereq-$$-${w%%.*}" \
+           -E NEXT_HELPER_BIN=/bin/true "$h" </dev/null 2>&1); then
+        ok "helper wrapper $w works in the service context (systemd --user, no-op helper)"
+        WRAPPER=$w; break
+      fi
+      bad "helper wrapper $w fails in the service context: $(tail -n 1 <<<"$nserr")"
+    done
+    if [ -n "$WRAPPER" ]; then ok "using wrapper $WRAPPER"
+    else
+      bad "no helper wrapper works under systemd --user"
+      note "helper-ns.sh needs an AppArmor userns profile (DEPLOY.md section 0); helper-bwrap.sh needs bwrap"
+      rc=1
+    fi
+  fi
+  return $rc
+}
+
+# ---------------------------------------------------------------------------------------------------
+# Locking
+take_lock() {  # take_lock <wait seconds, 0 = fail immediately>
+  mkdir -p "$STATE" || { err "cannot create $STATE"; exit $EXIT_ENV; }
+  exec 9<>"$LOCK"
+  if [ "$1" -eq 0 ]; then
+    if ! flock -n 9; then
+      err "another gpupv-ctl mode switch or rollback is in progress (pid $(cat "$LOCK.pid" 2>/dev/null || echo '?')). Nothing changed. Try again when it has finished."
+      exit $EXIT_BUSY
+    fi
+  elif ! flock -w "$1" 9; then
+    return 1
+  fi
+  echo "$$" > "$LOCK.pid"
+  return 0
+}
+release_lock() { rm -f "$LOCK.pid"; flock -u 9 2>/dev/null; exec 9>&-; }
+
+# ---------------------------------------------------------------------------------------------------
+apply_config() {  # apply_config <mode|stock> [saved dir]  - writes config (or removes drop-in) and reloads
+  local m=$1 saved=${2:-}
+  if [ "$m" = stock ]; then
+    rm -f "$DROPIN"
+  elif [ -n "$saved" ]; then
+    write_atomic "$CONF" < "$saved/encoder.conf" && write_atomic "$DROPIN" < "$saved/$DROPIN_NAME" || return 1
+  else
+    gen_conf "$m" | write_atomic "$CONF" && gen_dropin | write_atomic "$DROPIN" || return 1
+  fi
+  sc daemon-reload
+}
+RESTART_SINCE=0
+restart_unit() {  # sets RESTART_SINCE (epoch seconds before the restart)
+  RESTART_SINCE=$(date +%s)
+  sc reset-failed "$UNIT" 2>/dev/null
+  say "Restarting $UNIT ..."
+  timeout "$START_TIMEOUT" systemctl --user restart "$UNIT" 2>&1 | sed 's/^/  systemctl: /'
+}
+
+cmd_switch() {
+  local m=$1 force=$2 prev since saved rc
+  ensure_user_manager
+  take_lock 0
+  say "${C_B}gpupv-ctl $m${C_N}: $UNIT, port $PORT"
+  if ! check_prereqs "$m"; then
+    loud "prerequisites for $m not met - NOTHING was changed"
+    hist "$m REJECTED prerequisites (unchanged: $(configured_mode))"
+    exit $EXIT_PREREQ
+  fi
+  cmd_install_units >/dev/null || { err "could not install $ROLLBACK_UNIT"; exit $EXIT_PREREQ; }
+  prev=$(configured_mode)
+  [ "$prev" = inconsistent ] && { warn "drop-in present but $CONF has no mode; treating previous as stock"; prev=stock; }
+
+  # idempotency: identical config, loaded and running -> nothing to restart
+  if [ "$force" = 0 ] && [ "$prev" = "$m" ] && cmp -s "$CONF" <(gen_conf "$m") && cmp -s "$DROPIN" <(gen_dropin) \
+     && [ "$(prop NeedDaemonReload)" = no ] && [ "$(prop ActiveState)" = active ]; then
+    local dp; dp=$(daemon_pid)
+    if [ -n "$dp" ] && [ "$(proc_env "$dp" GPUPV_MODE)" = "$m" ] && [ "$(proc_env "$dp" GPUPV_SNAPSHOT)" = "$(current_snapshot)" ]; then
+      say "Already in mode $m with snapshot $(current_snapshot) and running it: nothing changed, not restarted (use --force to restart)."
+      if port_listening "$PORT"; then ok "port $PORT listening"; else bad "port $PORT not listening"; fi
+      hist "$m no-op (already active, pid $dp)"
+      release_lock; exit $EXIT_OK
+    fi
+  fi
+
+  saved=$STATE/prev; rm -rf "$saved"; mkdir -p "$saved"
+  echo "$prev" > "$saved/mode"
+  if [ "$prev" != stock ]; then cp -p "$CONF" "$saved/encoder.conf"; cp -p "$DROPIN" "$saved/$DROPIN_NAME"; fi
+  say "Previous configuration: $(mode_desc "$prev") (saved in $saved)"
+  say "Switching to $(mode_desc "$m"). Connected RDP clients are dropped for a few seconds; the desktop session is not touched."
+  hist "$m START (previous $prev, snapshot $(current_snapshot))"
+  if ! apply_config "$m"; then err "writing the configuration failed"; apply_config "$prev" "$saved"; release_lock; exit $EXIT_PREREQ; fi
+  restart_unit; since=$RESTART_SINCE
+  if health_check custom "$since"; then
+    say "${C_G}${C_B}Switched to $m.${C_N} $(mode_desc "$m"), main pid $(main_pid)."
+    hist "$m OK (pid $(main_pid))"
+    release_lock; exit $EXIT_OK
+  fi
+
+  loud "SWITCH TO $m FAILED - restoring previous configuration ($prev)"
+  unit_journal "@$since" | tail -n 15 | sed 's/^/    /'
+  hist "$m FAILED health check; restoring $prev"
+  apply_config "$prev" "$saved"
+  restart_unit; since=$RESTART_SINCE
+  local exp=custom; [ "$prev" = stock ] && exp=stock
+  if health_check "$exp" "$since"; then
+    loud "Switch to $m failed; previous configuration ($prev) restored and healthy"
+    hist "restored $prev OK after failed switch to $m"
+    release_lock; exit $EXIT_RESTORED
+  fi
+  if [ "$prev" != stock ]; then
+    loud "Restoring $prev ALSO failed - falling back to the stock daemon"
+    hist "restore of $prev FAILED; falling back to stock"
+    apply_config stock
+    restart_unit; since=$RESTART_SINCE
+    if health_check stock "$since"; then
+      loud "Now running the STOCK daemon (rollback). Investigate with: gpupv-ctl logs"
+      hist "stock fallback OK"
+      release_lock; exit $EXIT_STOCK_FALLBACK
+    fi
+  fi
+  loud "$UNIT IS NOT HEALTHY. See: gpupv-ctl logs; journalctl --user -u $UNIT"
+  hist "service NOT healthy after switch to $m"
+  release_lock; exit $EXIT_DOWN
+}
+
+# ---------------------------------------------------------------------------------------------------
+cmd_rollback() {
+  local auto=$1 since st res i
+  ensure_user_manager
+  if [ "$auto" = 1 ]; then
+    if [ "$(systemctl --user is-system-running 2>/dev/null)" = stopping ]; then
+      hist "auto-rollback skipped: user manager is shutting down"; return 0
+    fi
+    take_lock 240 || warn "lock still held after 240s; rolling back anyway"
+    st=$(prop ActiveState); res=$(prop Result)
+    if [ "$st" = active ] || [ "$st" = activating ] && [ "$(prop SubState)" != auto-restart ]; then
+      say "auto-rollback: $UNIT is $st again (recovered or restored meanwhile); nothing to do"
+      hist "auto-rollback skipped: unit $st (result $res)"
+      release_lock; return 0
+    fi
+    hist "auto-rollback TRIGGERED: unit $st/$(prop SubState), result $res, configured $(configured_mode)"
+  else
+    take_lock 30 || warn "another gpupv-ctl holds the lock for 30s; rolling back anyway"
+    say "${C_B}gpupv-ctl rollback${C_N}: $UNIT -> stock daemon (connected RDP clients are dropped briefly; the desktop session is not touched)"
+    hist "rollback (manual) from $(configured_mode)"
+  fi
+  if [ -e "$DROPIN" ]; then
+    mkdir -p "$STATE/rolled-back" && cp -p "$DROPIN" "$CONF" "$STATE/rolled-back/" 2>/dev/null
+    rm -f "$DROPIN" && say "removed $DROPIN"
+  else
+    say "no $DROPIN_NAME present (already stock configuration)"
+  fi
+  sc daemon-reload
+  sc reset-failed "$UNIT" 2>/dev/null
+  since=$(date +%s)
+  timeout "$START_TIMEOUT" systemctl --user restart "$UNIT" 2>&1 | sed 's/^/  systemctl: /'
+  for ((i = 0; i < 30; i++)); do
+    [ "$(prop ActiveState)" = active ] && port_listening "$PORT" && break
+    sleep 1
+  done
+  st=$(prop ActiveState)
+  if [ "$st" = active ] && port_listening "$PORT"; then
+    say "${C_G}stock daemon active${C_N} (pid $(main_pid), $(proc_path "$(main_pid)")), port $PORT listening"
+    hist "$([ "$auto" = 1 ] && echo auto-rollback || echo rollback) OK: stock pid $(main_pid)"
+    release_lock; return 0
+  fi
+  loud "rollback: $UNIT is $st, port $PORT $(port_listening "$PORT" && echo listening || echo 'NOT listening')"
+  unit_journal "@$since" | tail -n 10 | sed 's/^/    /'
+  hist "$([ "$auto" = 1 ] && echo auto-rollback || echo rollback) FAILED: unit $st"
+  release_lock; return $EXIT_DOWN
+}
+
+# deliberately provoke a crash loop of the custom daemon to prove the auto-rollback
+cmd_test_rollback() {
+  local i m
+  ensure_user_manager
+  m=$(configured_mode)
+  case $m in avc444|avc420|software) ;; *) err "test-rollback needs a custom mode active (configured: $m)"; exit $EXIT_PREREQ;; esac
+  [ -f "$UNIT_DIR/$ROLLBACK_UNIT" ] || { err "$ROLLBACK_UNIT not installed"; exit $EXIT_PREREQ; }
+  take_lock 0
+  say "Setting GPUPV_TEST_FAIL_PREFLIGHT=1 in $CONF and restarting $UNIT: the preflight fails on every start,"
+  say "systemd retries (RestartSec=$RESTART_SEC) until StartLimitBurst=$SL_BURST is exceeded, the unit fails and"
+  say "OnFailure=$ROLLBACK_UNIT must restore the stock daemon. The flag disappears with the drop-in."
+  { grep -v '^GPUPV_TEST_FAIL_PREFLIGHT=' "$CONF"; echo GPUPV_TEST_FAIL_PREFLIGHT=1; } | write_atomic "$CONF"
+  hist "test-rollback: crash loop provoked (mode $m)"
+  sc reset-failed "$UNIT" 2>/dev/null
+  sc restart --no-block "$UNIT"
+  release_lock
+  say "Waiting up to $((SL_BURST * (RESTART_SEC + 5) + 90))s for the auto-rollback ..."
+  for ((i = 0; i < SL_BURST * (RESTART_SEC + 5) + 90; i++)); do
+    sleep 1
+    if [ ! -e "$DROPIN" ] && [ "$(prop ActiveState)" = active ] && port_listening "$PORT"; then
+      say "${C_G}auto-rollback worked${C_N} after ${i}s: stock daemon pid $(main_pid), drop-in removed"
+      tail -n 4 "$HIST" | sed 's/^/    /'
+      return 0
+    fi
+  done
+  loud "auto-rollback did NOT complete in time - run: $SELF rollback"
+  return $EXIT_DOWN
+}
+
+# ---------------------------------------------------------------------------------------------------
+cmd_status() {
+  ensure_user_manager
+  local cm st sub mp dp path rm cpu now since up nr cl helpers h rss fds ext snap rmode rsnap enc j last line
+  cm=$(configured_mode)
+  st=$(prop ActiveState); sub=$(prop SubState); mp=$(main_pid); dp=$(daemon_pid)
+  now=$(date +%s); since=$(start_epoch)
+  say "${C_B}gpupv-ctl status${C_N} - $UNIT, port $PORT"
+  if [ "$cm" = stock ]; then row "Configured mode:" "$(mode_desc stock) - no $DROPIN_NAME"
+  elif [ "$cm" = inconsistent ]; then row "Configured mode:" "${C_R}INCONSISTENT${C_N}: $DROPIN_NAME present but $CONF has no GPUPV_MODE (fix: gpupv-ctl rollback)"
+  else row "Configured mode:" "$(mode_desc "$cm")"; fi
+  [ -e "$DROPIN" ] && [ "$(prop NeedDaemonReload)" = yes ] && row "" "${C_Y}unit files changed on disk but not reloaded${C_N}"
+  # running daemon
+  if [ -n "$dp" ]; then
+    path=$(proc_path "$dp")
+    if is_custom_path "$path"; then
+      rsnap=$(basename "$(dirname "$(dirname "$path")")")
+      rmode=$(proc_env "$dp" GPUPV_MODE)
+      row "Running daemon:" "custom snapshot $rsnap, pid $dp ($path), mode ${rmode:-?}"
+      [ "$rsnap" != "$(current_snapshot)" ] && row "" "${C_Y}snapshot 'current' is $(current_snapshot): restart with gpupv-ctl $cm to use it${C_N}"
+      [ "$cm" != "${rmode:-}" ] && row "" "${C_Y}running mode differs from the configured mode (restart pending)${C_N}"
+    else
+      rmode=stock
+      row "Running daemon:" "stock, pid $dp ($path)"
+      [ "$cm" != stock ] && row "" "${C_Y}configured $cm but the stock daemon is running (restart pending or rolled back?)${C_N}"
+    fi
+  else
+    rmode=none; row "Running daemon:" "${C_R}none${C_N}"
+  fi
+  # service
+  up=""; [ -n "$since" ] && [ "$st" = active ] && up=", up $(fmt_dur $((now - since)))"
+  nr=$(prop NRestarts)
+  local stc=$C_G; [ "$st" = active ] || stc=$C_R
+  row "Service:" "${stc}$st ($sub)${C_N}$up, automatic restarts ${nr:-?}, last result $(prop Result)"
+  if port_listening "$PORT"; then row "Port $PORT:" "${C_G}listening${C_N} (pid $(port_owner "$PORT"))"
+  else row "Port $PORT:" "${C_R}not listening${C_N}"; fi
+  cl=$(n_clients)
+  row "RDP connections:" "$cl established$( [ "$cl" -gt 0 ] && ss -Htn state established "( sport = :$PORT )" | awk '{printf " %s", $4}')"
+  # encoder actually in use
+  helpers=""; [ -n "$dp" ] && helpers=$(helper_pids "$dp" | sort -u | tr '\n' ' ')
+  j=""; [ -n "$since" ] && j=$(unit_journal "@$since")
+  last=$(grep -E 'Hardware AVC helper|hardware AVC helper|Hardware encoding disabled|encoding with x264|encoding AVC with x264|AVC encode session closed' <<<"$j" | tail -n 1 | sed 's/^[^ ]* [^ ]* [^ ]*: //')
+  if [ "$rmode" = stock ]; then enc="RFX (stock daemon; no x264, no hardware helper)"
+  elif [ "$rmode" = none ]; then enc="none (daemon not running)"
+  elif [ -n "$helpers" ]; then enc="${C_G}hardware${C_N} $( [ "$rmode" = avc420 ] && echo AVC420 || echo AVC444v2) via helper pid ${helpers% }"
+  elif [ "$cl" -eq 0 ]; then enc="no active RDP session - encoder is chosen when a client connects"
+  elif [ "$rmode" = software ]; then enc="software x264 (custom daemon, no helper configured)"
+  else
+    case $last in
+      *"disabled for this session"*|*"is incompatible"*) enc="${C_Y}x264 software FALLBACK${C_N}: hardware disabled for this session";;
+      *"Next helper in"*|*"Failed to spawn"*) enc="${C_Y}x264 software FALLBACK${C_N}: helper failed, retry pending";;
+      *"exceeds the hardware AVC encoder"*) enc="${C_Y}x264${C_N}: surface larger than the hardware limit";;
+      *"Retiring"*) enc="${C_Y}x264${C_N}: helper retired, hardware disabled for this session";;
+      *) enc="x264 or RFX (no helper process: client may not use AVC, or the helper is starting)";;
+    esac
+  fi
+  row "Encoder in use:" "$enc"
+  if [ -n "$dp" ] && [ "$rmode" != stock ] && [ "$rmode" != none ]; then
+    local hw; hw=$(proc_env "$dp" GRD_AVC_HW_HELPER)
+    if [ -n "$hw" ]; then row "Helper wrapper:" "$(basename "$hw") ($( [ "$(basename "$hw")" = helper-bwrap.sh ] && echo bubblewrap || echo 'unshare -Urm'))"
+    else row "Helper wrapper:" "none (software mode)"; fi
+  fi
+  [ -n "$last" ] && row "Last encoder event:" "$(cut -c1-160 <<<"$last")"
+  caps=$(grep -E 'CapsAdvertise' <<<"$j" | tail -n 1 | sed 's/.*Client cap flags: //')
+  [ -n "$caps" ] && row "Last client caps:" "$caps"
+  local pf l; pf=$(grep -E 'gpupv-preflight: (WARNING|FAIL)' <<<"$j" | sed 's/.*gpupv-preflight: //' | sort -u | tail -n 3)
+  if [ -n "$pf" ]; then while IFS= read -r l; do row "Preflight:" "${C_Y}$l${C_N}"; done <<<"$pf"; fi
+  # helper details
+  if [ -n "$helpers" ]; then
+    for h in $helpers; do
+      rss=$(awk '/^VmRSS/{printf "%d MB", $2/1024}' "/proc/$h/status" 2>/dev/null)
+      fds=$(ls "/proc/$h/fd" 2>/dev/null | wc -l)
+      local pp pc; pp=$(awk '/^PPid:/{print $2}' "/proc/$h/status" 2>/dev/null); pc=$(cat "/proc/$pp/comm" 2>/dev/null)
+      row "Helper:" "pid $h, RSS ${rss:-?}, open fds $fds, up $(fmt_dur "$(ps -o etimes= -p "$h" | tr -d ' ')"), parent ${pc:-?} pid ${pp:-?}"
+    done
+  else
+    row "Helper:" "not running"
+  fi
+  if [ -n "$dp" ]; then
+    read -r rss cpu ext <<<"$(ps -o rss=,pcpu=,etimes= -p "$dp")"
+    row "Daemon resources:" "RSS $((rss / 1024)) MB, CPU ${cpu}% (lifetime average), unit CPU total $(( $(prop CPUUsageNSec) / 1000000000 ))s"
+  fi
+  # last 24 h
+  local j24 fails fb dis rec starts unitfail
+  j24=$(unit_journal -24h)
+  starts=$(grep -c 'Hardware AVC helper started' <<<"$j24")
+  fails=$(grep -cE 'Hardware AVC helper \(pid [^)]*\) failed|Failed to spawn hardware AVC helper' <<<"$j24")
+  dis=$(grep -cE 'Hardware encoding disabled for this session|is incompatible|Retiring hardware AVC helper' <<<"$j24")
+  fb=$(grep -cE 'Next helper in|encoding with x264|encoding AVC with x264' <<<"$j24")
+  rec=$(grep -oE '[0-9]+ recycles' <<<"$j24" | awk '{s+=$1} END {print s+0}')
+  unitfail=$(grep -cE 'Failed with result|Main process exited, code=(dumped|killed)' <<<"$j24")
+  row "Last 24 h:" "helper starts $starts, helper failures $fails, x264 fallbacks $fb, hw disabled $dis, recycles $rec (closed sessions), unit failures $unitfail"
+  snap=$(current_snapshot)
+  row "Snapshots:" "current -> ${snap:-none}, previous -> $(readlink "$LIB/previous" 2>/dev/null || echo none) ($LIB)"
+  line=$(grep -E 'auto-rollback (TRIGGERED|OK|FAILED)' "$HIST" 2>/dev/null | tail -n 1)
+  row "Last auto-rollback:" "${line:-never}"
+  line=$(tail -n 1 "$HIST" 2>/dev/null)
+  row "Last ctl action:" "${line:-none}"
+  [ -f "$UNIT_DIR/$ROLLBACK_UNIT" ] || { [ "$cm" != stock ] && row "" "${C_R}$ROLLBACK_UNIT missing: no automatic rollback${C_N}"; }
+  return 0
+}
+
+# ---------------------------------------------------------------------------------------------------
+LOG_RE='Hardware AVC|hardware AVC|x264|AVC encode session|CapsAdvertise|RDP server started|gpupv|[Ff]ail|[Ee]rror|ERROR|CRITICAL|Started|Stopped|Starting|Stopping|Main process exited|Scheduled restart|start-limit|dumped|Retiring|recycle|incompatible'
+cmd_logs() {
+  local n=50 follow=0 all=0
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -n) n=${2:?-n needs a number}; shift;;
+      -n*) n=${1#-n};;
+      -f|--follow) follow=1;;
+      -a|--all) all=1;;
+      *) err "logs: unknown option $1"; usage_short; exit $EXIT_USAGE;;
+    esac; shift
+  done
+  ensure_user_manager
+  say "${C_B}== $HIST (last 15)${C_N}"
+  tail -n 15 "$HIST" 2>/dev/null || say "(no history yet)"
+  say "${C_B}== journal of $UNIT and $ROLLBACK_UNIT ($([ $all = 1 ] && echo all lines || echo "relevant lines; -a for all"))${C_N}"
+  local filt=(grep -E --line-buffered "$LOG_RE"); [ $all = 1 ] && filt=(cat)
+  if [ $follow = 1 ]; then
+    journalctl --user -u "$UNIT" -u "$ROLLBACK_UNIT" -n "$n" -f -o short-iso --no-pager | "${filt[@]}"
+  else
+    journalctl --user -u "$UNIT" -u "$ROLLBACK_UNIT" -n $((n * 20)) -o short-iso --no-pager -q | grep -v 'CLIPRDR' | "${filt[@]}" | tail -n "$n"
+  fi
+}
+
+# ---------------------------------------------------------------------------------------------------
+usage_short() { echo "usage: gpupv-ctl {status|avc444|avc420|software|rollback|logs|help} [options]  (gpupv-ctl help)"; }
+cmd_help() {
+  local B=$C_B N=$C_N me="$HOME/.local/bin/gpupv-ctl"
+  cat <<EOF
+${B}gpupv-ctl${N} $CTL_VERSION - encoder mode control for gnome-remote-desktop-headless.service (RDP, port 3389)
+
+${B}USAGE${N}
+  gpupv-ctl <command> [options]
+
+${B}COMMANDS${N}
+  status              Configured mode AND the encoder actually in use, service state, uptime, restarts,
+                      port, clients, helper pid/RSS/fds, daemon RSS/CPU, 24 h failure/fallback/recycle
+                      counts, snapshot, last auto-rollback.
+  avc444              Custom daemon + hardware AVC444v2 helper (reference scheme 2). Recommended.
+  avc420              Custom daemon + hardware AVC420 helper (no AVC444).
+  software            Custom daemon, x264 software encoding, no helper (does not need the GPU).
+  rollback            Remove the gpupv drop-in and restart the STOCK daemon (RFX). Needs nothing from
+                      the snapshot; works when the custom daemon crash-loops or ~/.local/lib/gpupv is gone.
+  logs [-n N] [-f] [-a]
+                      Relevant journal lines (encoder/helper/fallback/recycle/errors) and the history log.
+                      -n N lines (default 50), -f/--follow, -a/--all (unfiltered).
+  help, -h, --help    This text.
+  Advanced: test-rollback (provoke a crash loop to prove the auto-rollback; custom mode only),
+            install-units (re)install $ROLLBACK_UNIT.
+  Mode switches accept --force (restart even if the mode is already active).
+
+${B}WHAT A MODE SWITCH DOES${N}
+  1. takes an exclusive lock (a second concurrent switch exits with code 4, nothing changed)
+  2. checks prerequisites BEFORE changing anything (snapshot, helper, AMD libs, /dev/dxg, render node,
+     helper wrapper tested under systemd --user, i.e. where the daemon runs; helper-bwrap.sh is
+     preferred, helper-ns.sh only if it works there)
+  3. saves the previous configuration, writes ~/.config/gpupv/encoder.conf and the drop-in
+     $DROPIN atomically, daemon-reload
+  4. restarts ONLY $UNIT. ${B}Connected RDP clients are disconnected for a few seconds and must
+     reconnect; the desktop session (gnome-shell, apps) is never touched.${N}
+  5. health check: active and stable ${STABLE_SECS}s with unchanged main PID, port listening and owned by the
+     unit, an unauthenticated RDP X.224/TLS negotiation probe (no credentials sent), no fatal journal lines
+  6. on failure: restores the previous configuration (also "stock"), restarts, re-checks, reports loudly.
+  Exit codes: 0 ok, 1 usage, 2 no user manager, 3 prerequisites failed (nothing changed), 4 busy (lock),
+              5 switch failed / previous restored, 6 previous also failed / stock running, 7 service down.
+
+${B}SELF-HEALING${N}
+  The drop-in adds ExecStartPre= (preflight), ExecStartPost= (port check), StartLimitBurst=$SL_BURST in
+  ${SL_INTERVAL}s and OnFailure=$ROLLBACK_UNIT: a crash-looping custom daemon ends with the stock
+  service running, also after a reboot with nobody logged in.
+
+${B}EXAMPLES${N}
+  gpupv-ctl status
+  gpupv-ctl avc444
+  gpupv-ctl logs -n 100
+  gpupv-ctl logs -f
+  ssh <user>@<vm> ~/.local/bin/gpupv-ctl status
+
+${B}EMERGENCY RECOVERY OVER SSH${N}
+  Black screen / no connection with the hardware encoder? Log in with SSH and run one of:
+    $me avc420      # hardware AVC420 instead of AVC444
+    $me software    # custom daemon, software x264 (no GPU involved)
+    $me rollback    # back to the original stock service (always safe)
+  If gpupv-ctl itself is gone or broken (last resort, plain systemd):
+    rm ~/.config/systemd/user/gnome-remote-desktop-headless.service.d/60-gpupv.conf && systemctl --user daemon-reload && systemctl --user restart gnome-remote-desktop-headless.service
+  If systemctl --user complains about the bus over SSH, prefix: XDG_RUNTIME_DIR=/run/user/\$(id -u)
+  (gpupv-ctl sets this itself). Never delete 50-no-d3d12.conf in that directory.
+
+${B}FILES${N}
+  $CONF   mode + derived environment
+  $DROPIN
+  $UNIT_DIR/$ROLLBACK_UNIT
+  $LIB/{current,previous,<version>}   snapshots (install.sh)
+  $HIST   history of every action
+EOF
+}
+
+# ---------------------------------------------------------------------------------------------------
+# Test-mode guard (only used with GPUPV_REQUIRE_TEST=1)
+# path_within <path> <dir>: true if path is dir or lies below it (both resolved; need not exist)
+path_within() {
+  local p d
+  p=$(realpath -m -- "$1" 2>/dev/null) || return 0   # cannot resolve: treat as live (refuse)
+  d=$(realpath -m -- "$2" 2>/dev/null) || return 0
+  [ "$p" = "$d" ] || [ "${p#"$d"/}" != "$p" ]
+}
+GUARD_FAILS=0
+guard_refuse() { err "GPUPV_REQUIRE_TEST=1 but $*: refusing"; GUARD_FAILS=$((GUARD_FAILS + 1)); }
+# Production defaults are checked against both $HOME and the passwd home directory, so a test run with a
+# fake HOME cannot reach the real live paths either.
+require_test_target() {
+  local live_unit=gnome-remote-desktop-headless.service live_rb=gpupv-auto-rollback.service
+  local homes=("$HOME") h pw
+  pw=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6) || true
+  [ -n "$pw" ] && [ "$pw" != "$HOME" ] && homes+=("$pw")
+  GUARD_FAILS=0
+  case $UNIT in gpupv-test-*) ;; *) guard_refuse "the target unit is $UNIT (not gpupv-test-*)" ;; esac
+  case $ROLLBACK_UNIT in gpupv-test-*) ;; *) guard_refuse "the rollback unit is $ROLLBACK_UNIT (not gpupv-test-*)" ;; esac
+  [ "$ROLLBACK_UNIT" != "$live_rb" ] || guard_refuse "the rollback unit is the live $live_rb"
+  [ "$PORT" != 3389 ] || guard_refuse "the port is the live RDP port 3389"
+  case ${DROPIN_DIR%/} in */gpupv-test-*.d) ;; *) guard_refuse "the drop-in dir $DROPIN_DIR is not a gpupv-test-*.d dir" ;; esac
+  for h in "${homes[@]}"; do
+    path_within "$DROPIN_DIR" "$h/.config/systemd/user/$live_unit.d" && guard_refuse "the drop-in dir $DROPIN_DIR is the live one"
+    path_within "$CONF_DIR" "$h/.config/gpupv" && guard_refuse "the config dir $CONF_DIR is (under) the live $h/.config/gpupv"
+    path_within "$LIB" "$h/.local/lib/gpupv" && guard_refuse "the lib dir $LIB is (under) the live $h/.local/lib/gpupv"
+    path_within "$STATE" "$h/.local/state/gpupv" && guard_refuse "the state dir $STATE is (under) the live $h/.local/state/gpupv"
+  done
+  [ "$GUARD_FAILS" -eq 0 ]
+}
+
+# ---------------------------------------------------------------------------------------------------
+main() {
+  local cmd=${1:-help}; [ $# -gt 0 ] && shift
+  # Test harness guard: with GPUPV_REQUIRE_TEST=1 (set by tests/run-suite.sh before anything else) gpupv-ctl
+  # refuses to run unless every unit, port and path that addresses state has a test value, so a failed or
+  # incomplete test setup can never fall through to the live service or its config, snapshots or state.
+  if [ "${GPUPV_REQUIRE_TEST:-0}" = 1 ]; then
+    require_test_target || exit $EXIT_USAGE
+  fi
+  case $cmd in
+    help|-h|--help) cmd_help ;;
+    status) [ $# -eq 0 ] || { err "status takes no arguments"; usage_short; exit $EXIT_USAGE; }; cmd_status ;;
+    avc444|avc420|software)
+      local force=0
+      case ${1:-} in --force) force=1;; "") ;; *) err "unknown option $1"; usage_short; exit $EXIT_USAGE;; esac
+      cmd_switch "$cmd" "$force" ;;
+    rollback)
+      local auto=0
+      case ${1:-} in --auto) auto=1;; "") ;; *) err "unknown option $1"; usage_short; exit $EXIT_USAGE;; esac
+      cmd_rollback "$auto"; exit $? ;;
+    logs) cmd_logs "$@" ;;
+    test-rollback) cmd_test_rollback; exit $? ;;
+    install-units) cmd_install_units ;;
+    port-check) cmd_port_check "$@"; exit $? ;;
+    probe) PORT=${1:-$PORT}; rdp_probe 5; exit $? ;;
+    *) err "unknown command '$cmd'"; echo >&2; cmd_help >&2; exit $EXIT_USAGE ;;
+  esac
+}
+main "$@"

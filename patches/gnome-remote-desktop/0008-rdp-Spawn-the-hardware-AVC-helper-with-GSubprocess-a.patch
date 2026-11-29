@@ -1,0 +1,893 @@
+From be954f51a7f5982d279b0195c2c441fc5f1d13ac Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 01:27:31 +0000
+Subject: [PATCH 08/16] rdp: Spawn the hardware AVC helper with GSubprocess and
+ select its reference scheme
+
+Start the helper with GSubprocessLauncher instead of a raw fork(): GLib maps
+the socket and the shared memory to fds 3 and 4, closes every other fd in the
+child (posix_spawn where possible, no g-r-d code between fork and exec) and
+reaps the process asynchronously through a child watch on its worker thread.
+A killed helper that is stuck in an uninterruptible driver call is reaped
+whenever it finally exits; terminating a helper never blocks, so the
+reaper with its bounded wait at session end is gone.
+
+The helper (grd-vaenc-next) takes the reference scheme as an argument and
+reports the scheme it runs in the ready response (FEATURE_REF_SCHEME); the
+client refuses a helper that runs a different scheme. GRD_AVC_HW_REF_SCHEME
+selects it (default 0, single reference, as before). The scheme is logged
+when a helper starts. The encode request can set the force-IDR flag, and an
+initialization status of -20 (size unsupported) is reported as a separate
+error.
+---
+ src/grd-avc-hw-helper.c       | 300 ++++++++++++++++------------------
+ src/grd-avc-hw-helper.h       |  67 +++++---
+ src/grd-encode-session-x264.c |  95 +++++++----
+ 3 files changed, 243 insertions(+), 219 deletions(-)
+
+diff --git a/src/grd-avc-hw-helper.c b/src/grd-avc-hw-helper.c
+index 2b1d944..1629466 100644
+--- a/src/grd-avc-hw-helper.c
++++ b/src/grd-avc-hw-helper.c
+@@ -17,38 +17,40 @@
+  * 02111-1307, USA.
+  */
+ 
+-#ifndef _GNU_SOURCE
+-#define _GNU_SOURCE
+-#endif
+-
+ #include "config.h"
+ 
+ #include "grd-avc-hw-helper.h"
+ 
+ #include <errno.h>
+ #include <fcntl.h>
++#include <gio/gio.h>
+ #include <poll.h>
+-#include <signal.h>
+ #include <sys/socket.h>
+-#include <sys/wait.h>
+ #include <unistd.h>
+ 
+ /*
+- * Protocol version 3 of grd-vaenc-helper (see grd-vaenc-helper.c).
+- * All messages are little endian, fixed size structs. The first 16 bytes of
+- * a response have the same layout as in protocol version 2, which allows to
+- * recognize (and refuse) an old helper by its magic.
++ * Protocol version 3 of the helper (see grd-vaenc-next.c), with the
++ * reference scheme extension (HELPER_FEATURE_REF_SCHEME). All messages are
++ * little endian, fixed size structs. The first 16 bytes of a response have
++ * the same layout as in protocol version 2, which allows to recognize (and
++ * refuse) an old helper by its magic.
+  */
+ #define HELPER_MAGIC 0x56414833u /* "VAH3" */
+ #define HELPER_MAGIC_V2 0x56414832u /* "VAH2" */
+ #define HELPER_PROTOCOL_VERSION 3
+ 
++#define HELPER_REQUEST_FLAG_FORCE_IDR (1 << 0)
+ #define HELPER_REQUEST_FLAG_AUX_VIEW (1 << 1)
+ 
+ #define HELPER_RESPONSE_FLAG_KEYFRAME (1 << 0)
+ 
+ #define HELPER_FEATURE_AUX_VIEW (1 << 0)
+ #define HELPER_FEATURE_FD_COUNT (1 << 1)
++#define HELPER_FEATURE_FORCE_IDR (1 << 2)
++#define HELPER_FEATURE_REF_SCHEME (1 << 3)
++
++/* Initialization status: the surface size exceeds the encoder's limits */
++#define HELPER_STATUS_UNSUPPORTED -20
+ 
+ /* Socket and shared memory are always fds 3 and 4 in the helper */
+ #define HELPER_SOCK_FD 3
+@@ -56,7 +58,7 @@
+ 
+ /* Initializing the D3D12 video encoder takes 0.1 - 0.5 s */
+ #define HELPER_INIT_TIMEOUT_US (5 * G_USEC_PER_SEC)
+-#define HELPER_MAX_FRAME_SIZE (64 * 1024 * 1024)
++#define HELPER_MAX_PICTURE_SIZE (64 * 1024 * 1024)
+ 
+ typedef struct
+ {
+@@ -77,7 +79,8 @@ typedef struct
+   uint32_t features;
+   uint32_t n_open_fds;
+   uint32_t fd_limit;
+-  uint32_t reserved[3];
++  uint32_t ref_scheme;
++  uint32_t reserved[2];
+ } HelperResponse;
+ 
+ G_STATIC_ASSERT (sizeof (HelperResponse) == 48);
+@@ -86,76 +89,80 @@ G_STATIC_ASSERT (sizeof (HelperResponse) == 48);
+ 
+ struct _GrdAvcHwHelper
+ {
+-  pid_t pid;
++  GSubprocess *subprocess;
++  char *id;
+   int sock;
+ 
+-  uint32_t n_pictures;
++  uint32_t n_pictures_per_frame;
++  GrdAvcHwRefScheme ref_scheme;
+   int64_t spawn_time_us;
+ 
+   GrdAvcHwHelperState state;
+   HelperResponse ready_response;
+   size_t ready_response_length;
+ 
+-  uint64_t n_frames;
++  uint64_t n_encoded_pictures;
+   uint32_t n_open_fds;
+   uint32_t fd_limit;
+ };
+ 
+-struct _GrdAvcHwReaper
+-{
+-  GArray *pids;
+-};
+-
+ G_DEFINE_QUARK (grd-avc-hw-helper-error-quark, grd_avc_hw_helper_error)
+ 
+-static void
+-exec_helper (char **argv,
+-             char **envp,
+-             int    sock_fd,
+-             int    shm_fd)
++const char *
++grd_avc_hw_ref_scheme_to_string (GrdAvcHwRefScheme ref_scheme)
+ {
+-  sigset_t empty_set;
+-
+-  /* Only async-signal-safe functions from here on: g-r-d is multi-threaded */
+-  sigemptyset (&empty_set);
+-  sigprocmask (SIG_SETMASK, &empty_set, NULL);
+-
+-  /* Move both fds out of the way first, they might be 3 or 4 already */
+-  sock_fd = fcntl (sock_fd, F_DUPFD, 10);
+-  shm_fd = fcntl (shm_fd, F_DUPFD, 10);
+-  if (sock_fd < 0 || shm_fd < 0 ||
+-      dup2 (sock_fd, HELPER_SOCK_FD) < 0 ||
+-      dup2 (shm_fd, HELPER_SHM_FD) < 0)
+-    _exit (126);
++  switch (ref_scheme)
++    {
++    case GRD_AVC_HW_REF_SCHEME_SINGLE:
++      return "single reference";
++    case GRD_AVC_HW_REF_SCHEME_SHORT_TERM_PAIR:
++      return "per-view references, short-term pair";
++    case GRD_AVC_HW_REF_SCHEME_AUX_LONG_TERM:
++      return "per-view references, long-term auxiliary view";
++    case GRD_AVC_HW_REF_SCHEME_AUX_LONG_TERM_NO_MOD:
++      return "long-term auxiliary view, no list modification";
++    }
+ 
+-  /* Do not leak any other fd of g-r-d (sockets, PipeWire, ...) */
+-  close_range (HELPER_SHM_FD + 1, ~0U, 0);
++  return "unknown";
++}
+ 
+-  execve (argv[0], argv, envp);
+-  _exit (127);
++gboolean
++grd_avc_hw_ref_scheme_has_per_view_refs (GrdAvcHwRefScheme ref_scheme)
++{
++  return ref_scheme == GRD_AVC_HW_REF_SCHEME_SHORT_TERM_PAIR ||
++         ref_scheme == GRD_AVC_HW_REF_SCHEME_AUX_LONG_TERM;
+ }
+ 
++/*
++ * The helper is started with GSubprocessLauncher: GLib maps the socket and the
++ * shared memory to fds 3 and 4, closes every other fd of g-r-d in the child
++ * and spawns with posix_spawn () where possible (no code of g-r-d runs between
++ * fork and exec). GSubprocess also reaps the process asynchronously.
++ */
+ GrdAvcHwHelper *
+-grd_avc_hw_helper_spawn (const char  *helper_path,
+-                         int          shm_fd,
+-                         uint32_t     width,
+-                         uint32_t     height,
+-                         uint32_t     refresh_rate,
+-                         uint32_t     qp,
+-                         uint32_t     n_pictures,
+-                         GError     **error)
++grd_avc_hw_helper_spawn (const char         *helper_path,
++                         int                 shm_fd,
++                         uint32_t            width,
++                         uint32_t            height,
++                         uint32_t            refresh_rate,
++                         uint32_t            qp,
++                         uint32_t            n_pictures_per_frame,
++                         GrdAvcHwRefScheme   ref_scheme,
++                         GError            **error)
+ {
++  g_autoptr (GSubprocessLauncher) launcher = NULL;
++  g_autoptr (GSubprocess) subprocess = NULL;
+   g_autofree GrdAvcHwHelper *helper = NULL;
+-  g_auto (GStrv) envp = NULL;
+   g_autofree char *width_str = NULL;
+   g_autofree char *height_str = NULL;
+   g_autofree char *fps_str = NULL;
+   g_autofree char *qp_str = NULL;
+   g_autofree char *n_pictures_str = NULL;
++  g_autofree char *ref_scheme_str = NULL;
+   const char *render_node;
+-  char *argv[8];
++  const char *argv[9];
++  int helper_shm_fd;
+   int sv[2];
+-  pid_t pid;
+ 
+   if (socketpair (AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) < 0)
+     {
+@@ -163,50 +170,63 @@ grd_avc_hw_helper_spawn (const char  *helper_path,
+                    "socketpair() failed: %s", g_strerror (errno));
+       return NULL;
+     }
++  helper_shm_fd = fcntl (shm_fd, F_DUPFD_CLOEXEC, 0);
++  if (helper_shm_fd < 0)
++    {
++      g_set_error (error, GRD_AVC_HW_HELPER_ERROR, GRD_AVC_HW_HELPER_ERROR_IO,
++                   "Failed to duplicate the shared memory fd: %s",
++                   g_strerror (errno));
++      close (sv[0]);
++      close (sv[1]);
++      return NULL;
++    }
+ 
+   render_node = g_getenv ("GRD_AVC_HW_RENDER_NODE");
+   if (!render_node)
+     render_node = "/dev/dri/renderD128";
+ 
+-  /* Everything the child needs is prepared before fork () */
+   width_str = g_strdup_printf ("%u", width);
+   height_str = g_strdup_printf ("%u", height);
+   fps_str = g_strdup_printf ("%u", refresh_rate);
+   qp_str = g_strdup_printf ("%u", qp);
+-  n_pictures_str = g_strdup_printf ("%u", n_pictures);
+-  argv[0] = (char *) helper_path;
++  n_pictures_str = g_strdup_printf ("%u", n_pictures_per_frame);
++  ref_scheme_str = g_strdup_printf ("%u", ref_scheme);
++  argv[0] = helper_path;
+   argv[1] = width_str;
+   argv[2] = height_str;
+   argv[3] = fps_str;
+   argv[4] = qp_str;
+-  argv[5] = (char *) render_node;
++  argv[5] = render_node;
+   argv[6] = n_pictures_str;
+-  argv[7] = NULL;
++  argv[7] = ref_scheme_str;
++  argv[8] = NULL;
+ 
++  /* stdin: /dev/null; stdout and stderr are inherited (journal) */
++  launcher = g_subprocess_launcher_new (G_SUBPROCESS_FLAGS_NONE);
+   /* These variables must only ever be set for the helper, never for g-r-d */
+-  envp = g_get_environ ();
+-  envp = g_environ_setenv (envp, "GALLIUM_DRIVER", "d3d12", TRUE);
+-  envp = g_environ_setenv (envp, "LIBVA_DRIVER_NAME", "d3d12", TRUE);
+-  envp = g_environ_setenv (envp, "D3D12_VIDEO_ENC_ASYNC_DEPTH", "1", TRUE);
+-
+-  pid = fork ();
+-  if (pid < 0)
++  g_subprocess_launcher_setenv (launcher, "GALLIUM_DRIVER", "d3d12", TRUE);
++  g_subprocess_launcher_setenv (launcher, "LIBVA_DRIVER_NAME", "d3d12", TRUE);
++  g_subprocess_launcher_setenv (launcher, "D3D12_VIDEO_ENC_ASYNC_DEPTH", "1",
++                                TRUE);
++  /* The launcher owns (and closes) both fds from here on */
++  g_subprocess_launcher_take_fd (launcher, sv[1], HELPER_SOCK_FD);
++  g_subprocess_launcher_take_fd (launcher, helper_shm_fd, HELPER_SHM_FD);
++
++  subprocess = g_subprocess_launcher_spawnv (launcher, argv, error);
++  /* Closes the child's ends of the socket and the shared memory in g-r-d */
++  g_clear_object (&launcher);
++  if (!subprocess)
+     {
+-      g_set_error (error, GRD_AVC_HW_HELPER_ERROR, GRD_AVC_HW_HELPER_ERROR_IO,
+-                   "fork() failed: %s", g_strerror (errno));
+       close (sv[0]);
+-      close (sv[1]);
+       return NULL;
+     }
+-  if (pid == 0)
+-    exec_helper (argv, envp, sv[1], shm_fd);
+-
+-  close (sv[1]);
+ 
+   helper = g_new0 (GrdAvcHwHelper, 1);
+-  helper->pid = pid;
++  helper->subprocess = g_steal_pointer (&subprocess);
++  helper->id = g_strdup (g_subprocess_get_identifier (helper->subprocess));
+   helper->sock = sv[0];
+-  helper->n_pictures = n_pictures;
++  helper->n_pictures_per_frame = n_pictures_per_frame;
++  helper->ref_scheme = ref_scheme;
+   helper->spawn_time_us = g_get_monotonic_time ();
+   helper->state = GRD_AVC_HW_HELPER_STARTING;
+ 
+@@ -343,8 +363,15 @@ validate_ready_response (GrdAvcHwHelper  *helper,
+                          GError         **error)
+ {
+   HelperResponse *response = &helper->ready_response;
+-  uint32_t required_features = 0;
++  uint32_t required_features;
+ 
++  if (response->status == HELPER_STATUS_UNSUPPORTED)
++    {
++      g_set_error (error, GRD_AVC_HW_HELPER_ERROR,
++                   GRD_AVC_HW_HELPER_ERROR_UNSUPPORTED,
++                   "the encoder does not support this surface size");
++      return FALSE;
++    }
+   if (response->status != 0)
+     {
+       g_set_error (error, GRD_AVC_HW_HELPER_ERROR,
+@@ -360,16 +387,17 @@ validate_ready_response (GrdAvcHwHelper  *helper,
+                    "unsupported protocol version %u", response->version);
+       return FALSE;
+     }
+-  if (response->n_pictures != helper->n_pictures)
++  if (response->n_pictures != helper->n_pictures_per_frame)
+     {
+       g_set_error (error, GRD_AVC_HW_HELPER_ERROR,
+                    GRD_AVC_HW_HELPER_ERROR_PROTOCOL,
+-                   "helper uses %u pictures, %u expected",
+-                   response->n_pictures, helper->n_pictures);
++                   "helper uses %u pictures per frame, %u expected",
++                   response->n_pictures, helper->n_pictures_per_frame);
+       return FALSE;
+     }
+ 
+-  if (helper->n_pictures == 2)
++  required_features = HELPER_FEATURE_REF_SCHEME | HELPER_FEATURE_FORCE_IDR;
++  if (helper->n_pictures_per_frame == 2)
+     required_features |= HELPER_FEATURE_AUX_VIEW;
+   if ((response->features & required_features) != required_features)
+     {
+@@ -379,6 +407,14 @@ validate_ready_response (GrdAvcHwHelper  *helper,
+                    required_features & ~response->features);
+       return FALSE;
+     }
++  if (response->ref_scheme != helper->ref_scheme)
++    {
++      g_set_error (error, GRD_AVC_HW_HELPER_ERROR,
++                   GRD_AVC_HW_HELPER_ERROR_PROTOCOL,
++                   "helper runs reference scheme %u, %u requested",
++                   response->ref_scheme, helper->ref_scheme);
++      return FALSE;
++    }
+ 
+   if (response->features & HELPER_FEATURE_FD_COUNT)
+     {
+@@ -440,6 +476,11 @@ grd_avc_hw_helper_poll_ready (GrdAvcHwHelper  *helper,
+           helper->state = GRD_AVC_HW_HELPER_FAILED;
+           return helper->state;
+         }
++      /* A failed initialization is reported in the first 16 bytes too */
++      if (old_length < HELPER_RESPONSE_V2_SIZE &&
++          helper->ready_response_length >= HELPER_RESPONSE_V2_SIZE &&
++          helper->ready_response.status != 0)
++        break;
+     }
+ 
+   if (!validate_ready_response (helper, error))
+@@ -453,6 +494,7 @@ grd_avc_hw_helper_poll_ready (GrdAvcHwHelper  *helper,
+ gboolean
+ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+                           gboolean         is_aux_view,
++                          gboolean         force_idr,
+                           int64_t          timeout_us,
+                           uint8_t        **data,
+                           uint32_t        *size,
+@@ -461,7 +503,8 @@ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+ {
+   HelperRequest request = {
+     .magic = HELPER_MAGIC,
+-    .flags = is_aux_view ? HELPER_REQUEST_FLAG_AUX_VIEW : 0,
++    .flags = (is_aux_view ? HELPER_REQUEST_FLAG_AUX_VIEW : 0) |
++             (force_idr ? HELPER_REQUEST_FLAG_FORCE_IDR : 0),
+   };
+   HelperResponse response = {};
+   int64_t deadline_us = g_get_monotonic_time () + timeout_us;
+@@ -482,11 +525,11 @@ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+                    "encode error %i", response.status);
+       return FALSE;
+     }
+-  if (response.size == 0 || response.size > HELPER_MAX_FRAME_SIZE)
++  if (response.size == 0 || response.size > HELPER_MAX_PICTURE_SIZE)
+     {
+       g_set_error (error, GRD_AVC_HW_HELPER_ERROR,
+                    GRD_AVC_HW_HELPER_ERROR_PROTOCOL,
+-                   "invalid frame size %u", response.size);
++                   "invalid picture size %u", response.size);
+       return FALSE;
+     }
+ 
+@@ -494,7 +537,7 @@ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+   if (!read_full (helper, bitstream, response.size, deadline_us, error))
+     return FALSE;
+ 
+-  ++helper->n_frames;
++  ++helper->n_encoded_pictures;
+   if (helper->ready_response.features & HELPER_FEATURE_FD_COUNT)
+     helper->n_open_fds = response.n_open_fds;
+ 
+@@ -505,10 +548,10 @@ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+   return TRUE;
+ }
+ 
+-pid_t
+-grd_avc_hw_helper_get_pid (GrdAvcHwHelper *helper)
++const char *
++grd_avc_hw_helper_get_id (GrdAvcHwHelper *helper)
+ {
+-  return helper->pid;
++  return helper->id ? helper->id : "exited";
+ }
+ 
+ int64_t
+@@ -518,9 +561,9 @@ grd_avc_hw_helper_get_spawn_time_us (GrdAvcHwHelper *helper)
+ }
+ 
+ uint64_t
+-grd_avc_hw_helper_get_n_frames (GrdAvcHwHelper *helper)
++grd_avc_hw_helper_get_n_pictures (GrdAvcHwHelper *helper)
+ {
+-  return helper->n_frames;
++  return helper->n_encoded_pictures;
+ }
+ 
+ uint32_t
+@@ -535,85 +578,26 @@ grd_avc_hw_helper_get_fd_limit (GrdAvcHwHelper *helper)
+   return helper->fd_limit;
+ }
+ 
+-static gboolean
+-try_reap (pid_t pid)
++GrdAvcHwRefScheme
++grd_avc_hw_helper_get_ref_scheme (GrdAvcHwHelper *helper)
+ {
+-  pid_t ret;
+-
+-  do
+-    ret = waitpid (pid, NULL, WNOHANG);
+-  while (ret < 0 && errno == EINTR);
+-
+-  /* ECHILD: somebody else already reaped it; nothing left to do */
+-  return ret == pid || (ret < 0 && errno == ECHILD);
++  return helper->ref_scheme;
+ }
+ 
+ /*
+- * SIGKILL takes effect only once the helper leaves the kernel. A helper
+- * stuck in an uninterruptible GPU ioctl therefore cannot be reaped right
+- * away; it is handed to the reaper instead of blocking the caller.
++ * SIGKILL takes effect only once the helper leaves the kernel, so a helper
++ * stuck in an uninterruptible GPU ioctl exits later. GSubprocess keeps a
++ * child watch (on GLib's worker thread) until the process has exited and
++ * reaps it then; nothing here waits for it.
+  */
+ void
+-grd_avc_hw_helper_terminate (GrdAvcHwHelper *helper,
+-                             GrdAvcHwReaper *reaper)
++grd_avc_hw_helper_terminate (GrdAvcHwHelper *helper)
+ {
+-  if (helper->pid > 0)
+-    {
+-      kill (helper->pid, SIGKILL);
+-      if (!try_reap (helper->pid))
+-        g_array_append_val (reaper->pids, helper->pid);
+-    }
++  g_subprocess_force_exit (helper->subprocess);
+   if (helper->sock >= 0)
+     close (helper->sock);
+ 
++  g_clear_object (&helper->subprocess);
++  g_free (helper->id);
+   g_free (helper);
+ }
+-
+-GrdAvcHwReaper *
+-grd_avc_hw_reaper_new (void)
+-{
+-  GrdAvcHwReaper *reaper = g_new0 (GrdAvcHwReaper, 1);
+-
+-  reaper->pids = g_array_new (FALSE, FALSE, sizeof (pid_t));
+-
+-  return reaper;
+-}
+-
+-void
+-grd_avc_hw_reaper_reap (GrdAvcHwReaper *reaper)
+-{
+-  uint32_t i = 0;
+-
+-  while (i < reaper->pids->len)
+-    {
+-      if (try_reap (g_array_index (reaper->pids, pid_t, i)))
+-        g_array_remove_index_fast (reaper->pids, i);
+-      else
+-        ++i;
+-    }
+-}
+-
+-void
+-grd_avc_hw_reaper_free (GrdAvcHwReaper *reaper,
+-                        int64_t         timeout_us)
+-{
+-  int64_t deadline_us = g_get_monotonic_time () + timeout_us;
+-  uint32_t i;
+-
+-  grd_avc_hw_reaper_reap (reaper);
+-  while (reaper->pids->len > 0 && g_get_monotonic_time () < deadline_us)
+-    {
+-      g_usleep (5 * 1000);
+-      grd_avc_hw_reaper_reap (reaper);
+-    }
+-
+-  for (i = 0; i < reaper->pids->len; ++i)
+-    {
+-      g_warning ("[RDP] Hardware AVC helper (pid %i) did not exit after "
+-                 "SIGKILL, leaving it unreaped",
+-                 g_array_index (reaper->pids, pid_t, i));
+-    }
+-
+-  g_array_unref (reaper->pids);
+-  g_free (reaper);
+-}
+diff --git a/src/grd-avc-hw-helper.h b/src/grd-avc-hw-helper.h
+index 1b5fdc4..a4550bc 100644
+--- a/src/grd-avc-hw-helper.h
++++ b/src/grd-avc-hw-helper.h
+@@ -21,21 +21,20 @@
+ 
+ #include <glib.h>
+ #include <stdint.h>
+-#include <sys/types.h>
+ 
+ /*
+- * Client side of the out-of-process hardware H.264 encoder (grd-vaenc-helper).
++ * Client side of the out-of-process hardware H.264 encoder (grd-vaenc-next,
++ * see its source for the protocol).
+  *
+  * A GrdAvcHwHelper is one helper process. Starting it never blocks: the
+  * process is spawned and the caller polls for the ready response. Encoding
+  * is synchronous with a deadline. A helper that misbehaves is killed with
+- * SIGKILL; since a process stuck in an uninterruptible driver call cannot be
+- * reaped immediately, terminated helpers are handed to a GrdAvcHwReaper,
+- * which reaps them without blocking.
++ * SIGKILL. The process is reaped asynchronously by GLib (GSubprocess child
++ * watch), also when it is stuck in an uninterruptible driver call and exits
++ * only later; terminating a helper therefore never blocks.
+  */
+ 
+ typedef struct _GrdAvcHwHelper GrdAvcHwHelper;
+-typedef struct _GrdAvcHwReaper GrdAvcHwReaper;
+ 
+ typedef enum
+ {
+@@ -44,26 +43,48 @@ typedef enum
+   GRD_AVC_HW_HELPER_FAILED,
+ } GrdAvcHwHelperState;
+ 
+-/* Classifies GErrors of grd_avc_hw_helper_encode () for statistics */
++/* Reference schemes of the helper (helper argument and ready response) */
++typedef enum
++{
++  /* One reference: every P picture predicts from the previous picture */
++  GRD_AVC_HW_REF_SCHEME_SINGLE = 0,
++  /* Per-view references: last main and last aux as short-term references */
++  GRD_AVC_HW_REF_SCHEME_SHORT_TERM_PAIR = 1,
++  /* Per-view references: last aux as long-term reference */
++  GRD_AVC_HW_REF_SCHEME_AUX_LONG_TERM = 2,
++  /* Aux long-term, aux pictures predict from the main view (no list modification) */
++  GRD_AVC_HW_REF_SCHEME_AUX_LONG_TERM_NO_MOD = 3,
++} GrdAvcHwRefScheme;
++
++#define GRD_AVC_HW_N_REF_SCHEMES 4
++
+ typedef enum
+ {
+   GRD_AVC_HW_HELPER_ERROR_TIMEOUT,
+   GRD_AVC_HW_HELPER_ERROR_ENCODE,
+   GRD_AVC_HW_HELPER_ERROR_IO,
+   GRD_AVC_HW_HELPER_ERROR_PROTOCOL,
++  /* The helper cannot encode this surface size: retrying is pointless */
++  GRD_AVC_HW_HELPER_ERROR_UNSUPPORTED,
+ } GrdAvcHwHelperError;
+ 
+ #define GRD_AVC_HW_HELPER_ERROR (grd_avc_hw_helper_error_quark ())
+ GQuark grd_avc_hw_helper_error_quark (void);
+ 
+-GrdAvcHwHelper *grd_avc_hw_helper_spawn (const char  *helper_path,
+-                                         int          shm_fd,
+-                                         uint32_t     width,
+-                                         uint32_t     height,
+-                                         uint32_t     refresh_rate,
+-                                         uint32_t     qp,
+-                                         uint32_t     n_pictures,
+-                                         GError     **error);
++const char *grd_avc_hw_ref_scheme_to_string (GrdAvcHwRefScheme ref_scheme);
++
++/* With per-view references, AVC444 view switches cost no more than other pictures */
++gboolean grd_avc_hw_ref_scheme_has_per_view_refs (GrdAvcHwRefScheme ref_scheme);
++
++GrdAvcHwHelper *grd_avc_hw_helper_spawn (const char         *helper_path,
++                                         int                 shm_fd,
++                                         uint32_t            width,
++                                         uint32_t            height,
++                                         uint32_t            refresh_rate,
++                                         uint32_t            qp,
++                                         uint32_t            n_pictures,
++                                         GrdAvcHwRefScheme   ref_scheme,
++                                         GError            **error);
+ 
+ GrdAvcHwHelperState grd_avc_hw_helper_poll_ready (GrdAvcHwHelper  *helper,
+                                                   int64_t          timeout_us,
+@@ -71,28 +92,24 @@ GrdAvcHwHelperState grd_avc_hw_helper_poll_ready (GrdAvcHwHelper  *helper,
+ 
+ gboolean grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+                                    gboolean         is_aux_view,
++                                   gboolean         force_idr,
+                                    int64_t          timeout_us,
+                                    uint8_t        **data,
+                                    uint32_t        *size,
+                                    gboolean        *is_keyframe,
+                                    GError         **error);
+ 
+-pid_t grd_avc_hw_helper_get_pid (GrdAvcHwHelper *helper);
++const char *grd_avc_hw_helper_get_id (GrdAvcHwHelper *helper);
+ 
+ int64_t grd_avc_hw_helper_get_spawn_time_us (GrdAvcHwHelper *helper);
+ 
+-uint64_t grd_avc_hw_helper_get_n_frames (GrdAvcHwHelper *helper);
++uint64_t grd_avc_hw_helper_get_n_pictures (GrdAvcHwHelper *helper);
+ 
+ uint32_t grd_avc_hw_helper_get_n_open_fds (GrdAvcHwHelper *helper);
+ 
+ uint32_t grd_avc_hw_helper_get_fd_limit (GrdAvcHwHelper *helper);
+ 
+-void grd_avc_hw_helper_terminate (GrdAvcHwHelper *helper,
+-                                  GrdAvcHwReaper *reaper);
+-
+-GrdAvcHwReaper *grd_avc_hw_reaper_new (void);
+-
+-void grd_avc_hw_reaper_reap (GrdAvcHwReaper *reaper);
++GrdAvcHwRefScheme grd_avc_hw_helper_get_ref_scheme (GrdAvcHwHelper *helper);
+ 
+-void grd_avc_hw_reaper_free (GrdAvcHwReaper *reaper,
+-                             int64_t         timeout_us);
++/* Kills the helper (SIGKILL) and frees it; never blocks */
++void grd_avc_hw_helper_terminate (GrdAvcHwHelper *helper);
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index 61b25f9..93341d2 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -71,6 +71,12 @@
+ #define HW_HELPER_RECYCLE_FDS_ENV "GRD_AVC_HW_RECYCLE_FDS"
+ #define HW_HELPER_DUAL_FRAMES_ENV "GRD_AVC_HW_DUAL_FRAMES"
+ #define HW_HELPER_DUAL_FRAME_INTERVAL_ENV "GRD_AVC_HW_DUAL_FRAME_INTERVAL_MS"
++#define HW_HELPER_REF_SCHEME_ENV "GRD_AVC_HW_REF_SCHEME"
++/*
++ * Single reference: the scheme of gnome-remote-desktop's own VA-API encoder.
++ * The per-view schemes are only validated with FFmpeg's decoder so far.
++ */
++#define HW_HELPER_DEFAULT_REF_SCHEME GRD_AVC_HW_REF_SCHEME_SINGLE
+ #define HW_HELPER_DEFAULT_DUAL_FRAME_INTERVAL_MS 1000
+ #define HW_HELPER_FRAME_TIMEOUT_US (G_USEC_PER_SEC / 2)
+ /* Retry delays after failures: 10 s, 20 s, 40 s, 80 s, then give up */
+@@ -83,8 +89,6 @@
+  * encoded frame. Replace the helper process long before it runs out of fds.
+  */
+ #define HW_HELPER_DEFAULT_RECYCLE_FRAMES 100000
+-/* Bounded wait for killed helpers when the session closes */
+-#define HW_HELPER_REAP_TIMEOUT_US (G_USEC_PER_SEC / 2)
+ 
+ /*
+  * Latency histogram: 50 us buckets up to 50 ms, 1 ms buckets up to 2 s.
+@@ -164,7 +168,7 @@ struct _GrdEncodeSessionX264
+   GrdAvcHwHelper *hw_helper;
+   /* Starting; replaces hw_helper at the next main view */
+   GrdAvcHwHelper *hw_pending_helper;
+-  GrdAvcHwReaper *hw_reaper;
++  GrdAvcHwRefScheme hw_ref_scheme;
+   uint32_t hw_n_failures;
+   gboolean hw_disabled;
+   int64_t hw_retry_time_us;
+@@ -460,11 +464,11 @@ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+                         const char            *stage,
+                         const GError          *error)
+ {
+-  uint64_t n_frames = grd_avc_hw_helper_get_n_frames (helper);
+-  pid_t pid = grd_avc_hw_helper_get_pid (helper);
++  uint64_t n_frames = grd_avc_hw_helper_get_n_pictures (helper);
++  g_autofree char *id = g_strdup (grd_avc_hw_helper_get_id (helper));
+   int64_t retry_delay_us;
+ 
+-  grd_avc_hw_helper_terminate (helper, encode_session_x264->hw_reaper);
++  grd_avc_hw_helper_terminate (helper);
+ 
+   if (g_error_matches (error, GRD_AVC_HW_HELPER_ERROR,
+                        GRD_AVC_HW_HELPER_ERROR_TIMEOUT))
+@@ -480,18 +484,18 @@ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+   retry_delay_us = hw_helper_count_failure (encode_session_x264);
+   if (retry_delay_us < 0)
+     {
+-      g_warning ("[RDP] Hardware AVC helper (pid %i) failed during %s after %"
++      g_warning ("[RDP] Hardware AVC helper (pid %s) failed during %s after %"
+                  G_GUINT64_FORMAT " frames (%s), failure %u/%u. No further "
+                  "helper will be started in this session",
+-                 pid, stage, n_frames, error->message,
++                 id, stage, n_frames, error->message,
+                  encode_session_x264->hw_n_failures, HW_HELPER_MAX_FAILURES);
+     }
+   else
+     {
+-      g_warning ("[RDP] Hardware AVC helper (pid %i) failed during %s after %"
++      g_warning ("[RDP] Hardware AVC helper (pid %s) failed during %s after %"
+                  G_GUINT64_FORMAT " frames (%s), failure %u/%u. Retrying in "
+                  "%" G_GINT64_FORMAT " s",
+-                 pid, stage, n_frames, error->message,
++                 id, stage, n_frames, error->message,
+                  encode_session_x264->hw_n_failures, HW_HELPER_MAX_FAILURES,
+                  retry_delay_us / G_USEC_PER_SEC);
+     }
+@@ -513,6 +517,7 @@ hw_helper_spawn (GrdEncodeSessionX264 *encode_session_x264,
+                              encode_session_x264->refresh_rate,
+                              CONSTANT_QP,
+                              get_n_pictures (encode_session_x264),
++                             encode_session_x264->hw_ref_scheme,
+                              &error);
+   if (!encode_session_x264->hw_pending_helper)
+     {
+@@ -524,8 +529,8 @@ hw_helper_spawn (GrdEncodeSessionX264 *encode_session_x264,
+     }
+ 
+   ++encode_session_x264->hw_n_starts;
+-  g_debug ("[RDP] Starting hardware AVC helper (pid %i, %s)",
+-           grd_avc_hw_helper_get_pid (encode_session_x264->hw_pending_helper),
++  g_debug ("[RDP] Starting hardware AVC helper (pid %s, %s)",
++           grd_avc_hw_helper_get_id (encode_session_x264->hw_pending_helper),
+            reason);
+ }
+ 
+@@ -537,7 +542,7 @@ hw_helper_needs_recycling (GrdEncodeSessionX264 *encode_session_x264,
+   uint32_t fd_limit = grd_avc_hw_helper_get_fd_limit (helper);
+   uint32_t recycle_fds = encode_session_x264->hw_recycle_fds;
+ 
+-  if (grd_avc_hw_helper_get_n_frames (helper) >=
++  if (grd_avc_hw_helper_get_n_pictures (helper) >=
+       encode_session_x264->hw_recycle_frames)
+     return TRUE;
+ 
+@@ -557,25 +562,29 @@ hw_helper_switch_to_pending (GrdEncodeSessionX264 *encode_session_x264)
+ 
+   if (old_helper)
+     {
+-      g_message ("[RDP] Hardware AVC helper recycled (pid %i -> %i) after %"
++      g_message ("[RDP] Hardware AVC helper recycled (pid %s -> %s) after %"
+                  G_GUINT64_FORMAT " frames, %u open fds, switch %.1f ms "
+                  "after spawn",
+-                 grd_avc_hw_helper_get_pid (old_helper),
+-                 grd_avc_hw_helper_get_pid (new_helper),
+-                 grd_avc_hw_helper_get_n_frames (old_helper),
++                 grd_avc_hw_helper_get_id (old_helper),
++                 grd_avc_hw_helper_get_id (new_helper),
++                 grd_avc_hw_helper_get_n_pictures (old_helper),
+                  grd_avc_hw_helper_get_n_open_fds (old_helper),
+                  startup_us / 1000.0);
+       ++encode_session_x264->hw_n_recycles;
+-      grd_avc_hw_helper_terminate (old_helper, encode_session_x264->hw_reaper);
++      grd_avc_hw_helper_terminate (old_helper);
+     }
+   else
+     {
+-      g_message ("[RDP] Hardware AVC helper started (pid %i, %ux%u, %u "
+-                 "pictures), switch %.1f ms after spawn",
+-                 grd_avc_hw_helper_get_pid (new_helper),
++      g_message ("[RDP] Hardware AVC helper started (pid %s, %ux%u, %u "
++                 "pictures per frame, reference scheme %u: %s), switch "
++                 "%.1f ms after spawn",
++                 grd_avc_hw_helper_get_id (new_helper),
+                  encode_session_x264->surface_width,
+                  encode_session_x264->surface_height,
+                  get_n_pictures (encode_session_x264),
++                 grd_avc_hw_helper_get_ref_scheme (new_helper),
++                 grd_avc_hw_ref_scheme_to_string (
++                   grd_avc_hw_helper_get_ref_scheme (new_helper)),
+                  startup_us / 1000.0);
+     }
+ 
+@@ -594,8 +603,6 @@ hw_helper_maintain (GrdEncodeSessionX264 *encode_session_x264,
+ {
+   GrdAvcHwHelper *pending_helper = encode_session_x264->hw_pending_helper;
+ 
+-  grd_avc_hw_reaper_reap (encode_session_x264->hw_reaper);
+-
+   if (pending_helper)
+     {
+       g_autoptr (GError) error = NULL;
+@@ -644,7 +651,7 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
+   uint32_t size = 0;
+   gboolean is_keyframe = FALSE;
+ 
+-  if (!grd_avc_hw_helper_encode (helper, is_aux_view,
++  if (!grd_avc_hw_helper_encode (helper, is_aux_view, FALSE,
+                                  HW_HELPER_FRAME_TIMEOUT_US,
+                                  &data, &size, &is_keyframe, &error))
+     {
+@@ -653,7 +660,7 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
+       return NULL;
+     }
+ 
+-  if (grd_avc_hw_helper_get_n_frames (helper) == HW_HELPER_HEALTHY_FRAMES)
++  if (grd_avc_hw_helper_get_n_pictures (helper) == HW_HELPER_HEALTHY_FRAMES)
+     {
+       encode_session_x264->hw_n_failures = 0;
+       encode_session_x264->hw_retry_time_us = 0;
+@@ -1059,6 +1066,27 @@ grd_encode_session_x264_get_dual_frame_interval_us (void)
+          1000;
+ }
+ 
++static GrdAvcHwRefScheme
++get_ref_scheme (void)
++{
++  const char *value = g_getenv (HW_HELPER_REF_SCHEME_ENV);
++  uint64_t ref_scheme;
++
++  if (!value)
++    return HW_HELPER_DEFAULT_REF_SCHEME;
++
++  if (!g_ascii_string_to_unsigned (value, 10, 0, GRD_AVC_HW_N_REF_SCHEMES - 1,
++                                   &ref_scheme, NULL))
++    {
++      g_warning ("[RDP] Ignoring invalid %s=%s (0 - %u), using reference "
++                 "scheme %u", HW_HELPER_REF_SCHEME_ENV, value,
++                 GRD_AVC_HW_N_REF_SCHEMES - 1, HW_HELPER_DEFAULT_REF_SCHEME);
++      return HW_HELPER_DEFAULT_REF_SCHEME;
++    }
++
++  return (GrdAvcHwRefScheme) ref_scheme;
++}
++
+ gboolean
+ grd_encode_session_x264_wants_hw_helper (void)
+ {
+@@ -1103,7 +1131,10 @@ grd_encode_session_x264_new (uint32_t   source_width,
+                       HW_HELPER_DEFAULT_RECYCLE_FRAMES);
+       encode_session_x264->hw_recycle_fds =
+         get_env_uint (HW_HELPER_RECYCLE_FDS_ENV, 0);
+-      encode_session_x264->hw_reaper = grd_avc_hw_reaper_new ();
++      encode_session_x264->hw_ref_scheme = get_ref_scheme ();
++      /* The reference scheme only matters for AVC444 */
++      if (!create_auxiliary_view)
++        encode_session_x264->hw_ref_scheme = GRD_AVC_HW_REF_SCHEME_SINGLE;
+ 
+       /*
+        * Only spawns the helper. Frames are encoded with x264 until the
+@@ -1157,22 +1188,14 @@ grd_encode_session_x264_finalize (GObject *object)
+ 
+   if (encode_session_x264->hw_pending_helper)
+     {
+-      grd_avc_hw_helper_terminate (encode_session_x264->hw_pending_helper,
+-                                   encode_session_x264->hw_reaper);
++      grd_avc_hw_helper_terminate (encode_session_x264->hw_pending_helper);
+       encode_session_x264->hw_pending_helper = NULL;
+     }
+   if (encode_session_x264->hw_helper)
+     {
+-      grd_avc_hw_helper_terminate (encode_session_x264->hw_helper,
+-                                   encode_session_x264->hw_reaper);
++      grd_avc_hw_helper_terminate (encode_session_x264->hw_helper);
+       encode_session_x264->hw_helper = NULL;
+     }
+-  if (encode_session_x264->hw_reaper)
+-    {
+-      grd_avc_hw_reaper_free (encode_session_x264->hw_reaper,
+-                              HW_HELPER_REAP_TIMEOUT_US);
+-      encode_session_x264->hw_reaper = NULL;
+-    }
+   g_clear_pointer (&encode_session_x264->hw_helper_path, g_free);
+   if (encode_session_x264->hw_shm_fd >= 0)
+     {

@@ -1,0 +1,36 @@
+== K_hw444_stop   FAULTS=3:STOP MOTION=6 HELPER=$GPUPV_WORK/helper-next/helper-bwrap.sh RES=1920x1080
+fault: t+3.082 f+0.000 m-2.918 STOP 946113 fault@3
+-- grd
+  !! (gnome-remote-desktop-daemon:945576): GLib-CRITICAL **: 03:18:53.485: g_close(fd:0) failed with EBADF. The tracking of file descriptors got messed up
+  t-11.403 f-14.485 m-17.403  Starting hardware AVC helper (pid 946108, new session)
+  t-11.403 f-14.485 m-17.403  Created x264 encode session for surface with size 1920x1080
+  t-11.141 f-14.223 m-17.141  Hardware AVC helper started (pid 946108, 1920x1088, 2 pictures per frame, reference scheme 2: per-view references, long-term auxiliary view), switch 262.1 ms after spawn
+  t+3.574 f+0.492 m-2.426  Hardware AVC helper (pid 946108) failed during encoding after 487 pictures (timeout, main view), failure 1/5. Next helper in 10 s
+  t+10.214 f+7.132 m+4.214  AVC encode session closed (AVC444v2, reference scheme 2): 487 hardware pictures (27 aux, 2140 kB), 161 x264 pictures, 1 helper starts, 0 recycles, 0 init failures, 1 timeouts, 0 other failures, max 247 open fds in a helper, hardwa
+  t+10.214 f+7.132 m+4.214  AVC hardware: 487 pictures (27 aux), 2140 kB (459 kB aux); non-key main views: 432 after main (avg 2805 B), 27 after aux (avg 15894 B)
+  t+10.214 f+7.132 m+4.214  AVC hardware encode latency over 487 pictures: median 12.65 ms, p95 16.50 ms, p99 22.95 ms, max 41.58 ms
+  t+10.214 f+7.132 m+4.214  AVC x264: 161 pictures (10 aux), 3512 kB (2659 kB aux); non-key main views: 140 after main (avg 3231 B), 9 after aux (avg 4751 B)
+  t+10.214 f+7.132 m+4.214  AVC x264 encode latency over 161 pictures: median 2.75 ms, p95 11.50 ms, p99 18.20 ms, max 506.66 ms
+  hardware: key main views = 1 (frames 487 - aux 27 - P main 459)
+  x264: key main views = 2 (frames 161 - aux 10 - P main 149)
+-- tap
+-- client
+  client.log: 612 frames AVC444v2=612
+  first frame 0.674 s after client start
+  gaps >100 ms: 136ms@t-11.361 f-14.443 m-17.361, 132ms@t-11.225 f-14.307 m-17.225, 384ms@t-10.926 f-14.008 m-16.926, 5739ms@t-10.477 f-13.559 m-16.477, 112ms@t-4.738 f-7.820 m-10.738, 540ms@t+3.075 f-0.007 m-2.925
+  max gap during motion: 540 ms; frames during motion: 328
+  last frames: m+0.050 m+0.068 m+0.084
+  client errors: 4, e.g. [03:19:16:629] [945646:000e6f93] [TRACE][com.freerdp.channels.rdpgfx.client] - [rdpgfx_read_h264_metablock]: regionRects[0]: left: 14[03:19:20:775] [945646:000e6dee] [ERROR][com.fr
+  client alive at end: yes
+-- pixels (last shot)
+  alignment: best offset (0, 0) (Y PSNR 40.9 dB, next best 17.5 dB)
+  whole screen               PSNR  Y= 40.8  Cb= 37.9  Cr= 38.1 dB   chroma_off_by>16:   1.57%   max_chroma_err=104
+  coloured text swatches     PSNR  Y= 39.7  Cb= 34.9  Cr= 35.4 dB   chroma_off_by>16:   2.79%   max_chroma_err=104
+  gradients                  PSNR  Y= 34.3  Cb= 40.0  Cr= 39.9 dB   chroma_off_by>16:   1.15%   max_chroma_err=73
+  1-px chroma patterns       PSNR  Y= 42.1  Cb= 41.4  Cr= 39.7 dB   chroma_off_by>16:   0.09%   max_chroma_err=66
+  terminal text              PSNR  Y= 41.8  Cb= 35.9  Cr= 36.5 dB   chroma_off_by>16:   2.56%   max_chroma_err=68
+  code (syntax colours)      PSNR  Y= 41.6  Cb= 38.2  Cr= 37.9 dB   chroma_off_by>16:   1.61%   max_chroma_err=81
+-- processes
+  final SIGTERM: exited after 37 ms
+  descendants seen: 946108:bwrap 946113:grd-vaenc-next
+  max memfd shm in daemon: 2; helper pids: 1, max fds per helper: 946113:505

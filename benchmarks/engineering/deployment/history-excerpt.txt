@@ -1,0 +1,46 @@
+# gpupv-ctl history log of the reference machine (~/.local/state/gpupv/history.log), complete, sanitised:
+# timestamps converted to UTC, gpupv-ctl process ids replaced by c1..cN, daemon pids by D1..DN, snapshot
+# names by <snapshot-A..C> (mapping at the end: date, build time removed, development commit).
+# Lines up to 05:52:37Z: the test-suite incident (see ../deploy-history.md); avc444/avc420 were refused by
+# the prerequisite check, so only `software` and `rollback` reached the live unit.
+# From 08:15:25Z: the planned deployment and live validation (all four modes, test-rollback at 08:17:09Z,
+# auto-rollback to stock 13-14 s later), then the final encoder+clipboard snapshot at 08:22:09Z.
+2026-11-29T05:51:48Z [c1] avc444 REJECTED prerequisites (unchanged: stock)
+2026-11-29T05:51:49Z [c2] avc444 REJECTED prerequisites (unchanged: stock)
+2026-11-29T05:51:49Z [c3] avc420 REJECTED prerequisites (unchanged: stock)
+2026-11-29T05:51:49Z [c4] software START (previous stock, snapshot <snapshot-A>)
+2026-11-29T05:52:01Z [c4] software OK (pid D1)
+2026-11-29T05:52:01Z [c5] software no-op (already active, pid D1)
+2026-11-29T05:52:02Z [c6] software START (previous software, snapshot <snapshot-A>)
+2026-11-29T05:52:13Z [c6] software OK (pid D2)
+2026-11-29T05:52:13Z [c7] avc444 REJECTED prerequisites (unchanged: software)
+2026-11-29T05:52:13Z [c8] avc444 REJECTED prerequisites (unchanged: software)
+2026-11-29T05:52:20Z [c9] avc420 REJECTED prerequisites (unchanged: software)
+2026-11-29T05:52:23Z [c10] rollback (manual) from software
+2026-11-29T05:52:24Z [c10] rollback OK: stock pid D3
+2026-11-29T05:52:24Z [c11] avc444 REJECTED prerequisites (unchanged: stock)
+2026-11-29T05:52:24Z [c12] avc444 REJECTED prerequisites (unchanged: stock)
+2026-11-29T05:52:26Z [c13] software START (previous stock, snapshot <snapshot-A>)
+2026-11-29T05:52:37Z [c13] software OK (pid D4)
+2026-11-29T08:15:25Z [c14] avc444 START (previous software, snapshot <snapshot-B>)
+2026-11-29T08:15:36Z [c14] avc444 OK (pid D5)
+2026-11-29T08:15:56Z [c15] avc420 START (previous avc444, snapshot <snapshot-B>)
+2026-11-29T08:16:08Z [c15] avc420 OK (pid D6)
+2026-11-29T08:16:08Z [c16] software START (previous avc420, snapshot <snapshot-B>)
+2026-11-29T08:16:19Z [c16] software OK (pid D7)
+2026-11-29T08:16:20Z [c17] rollback (manual) from software
+2026-11-29T08:16:21Z [c17] rollback OK: stock pid D8
+2026-11-29T08:16:21Z [c18] avc444 START (previous stock, snapshot <snapshot-B>)
+2026-11-29T08:16:33Z [c18] avc444 OK (pid D9)
+2026-11-29T08:16:33Z [c19] avc444 START (previous avc444, snapshot <snapshot-B>)
+2026-11-29T08:16:45Z [c19] avc444 OK (pid D10)
+2026-11-29T08:16:54Z [c20] avc444 START (previous avc444, snapshot <snapshot-B>)
+2026-11-29T08:17:08Z [c20] avc444 OK (pid D11)
+2026-11-29T08:17:09Z [c21] test-rollback: crash loop provoked (mode avc444)
+2026-11-29T08:17:22Z [c22] auto-rollback TRIGGERED: unit failed/failed, result exit-code, configured avc444
+2026-11-29T08:17:23Z [c22] auto-rollback OK: stock pid D12
+2026-11-29T08:17:31Z [c23] avc444 START (previous stock, snapshot <snapshot-B>)
+2026-11-29T08:17:42Z [c23] avc444 OK (pid D13)
+2026-11-29T08:22:09Z [c24] avc444 START (previous avc444, snapshot <snapshot-C>)
+2026-11-29T08:22:21Z [c24] avc444 OK (pid D14)
+# snapshots: <snapshot-A> = 20261129-<time>-6f7b478, <snapshot-B> = 20261129-<time>-6f7b478, <snapshot-C> = 20261129-<time>-e515c8a

@@ -1,0 +1,199 @@
+From cde4283764461749db45f3e687774a2191792358 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 03:10:12 +0000
+Subject: [PATCH 12/16] rdp: Classify and report hardware helper failures more
+ precisely
+
+Findings from fault-injection testing:
+- A helper that never became ready counts as an init failure, also when
+  its initialization timed out (was counted as a timeout).
+- A protocol mismatch during initialization (old protocol, missing
+  features, different reference scheme) disables hardware encoding for the
+  session at once instead of being retried four more times.
+- The failure message names the view (main or auxiliary) that failed.
+- Helper starts after failures are logged as messages, routine recycling
+  starts stay debug messages.
+- A GRD_AVC_HW_HELPER that is not executable is reported once instead of
+  falling back to x264 silently.
+- Once hardware encoding is disabled, the live helper can no longer be
+  replaced; retire it at its recycle threshold instead of letting its fd
+  leak grow until it fails.
+- Document that the helper (or its wrapper) must exec: only the spawned
+  process is killed.
+---
+ src/grd-avc-hw-helper.h       |  4 ++
+ src/grd-encode-session-x264.c | 84 +++++++++++++++++++++++++++++------
+ 2 files changed, 75 insertions(+), 13 deletions(-)
+
+diff --git a/src/grd-avc-hw-helper.h b/src/grd-avc-hw-helper.h
+index a4550bc..6aa8f2a 100644
+--- a/src/grd-avc-hw-helper.h
++++ b/src/grd-avc-hw-helper.h
+@@ -32,6 +32,10 @@
+  * SIGKILL. The process is reaped asynchronously by GLib (GSubprocess child
+  * watch), also when it is stuck in an uninterruptible driver call and exits
+  * only later; terminating a helper therefore never blocks.
++ *
++ * Only the spawned process is killed. GRD_AVC_HW_HELPER must therefore be the
++ * helper itself or a wrapper that exec()s it (as helper-ns.sh does); a
++ * wrapper that forks would leave its children behind.
+  */
+ 
+ typedef struct _GrdAvcHwHelper GrdAvcHwHelper;
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index 02d4fcf..dc98956 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -525,19 +525,22 @@ static void
+ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+                         GrdAvcHwHelper        *helper,
+                         const char            *stage,
++                        const char            *view,
+                         const GError          *error)
+ {
+   uint64_t n_pictures = grd_avc_hw_helper_get_n_pictures (helper);
+   g_autofree char *id = g_strdup (grd_avc_hw_helper_get_id (helper));
++  gboolean during_init = view == NULL;
+   int64_t retry_delay_us;
+ 
+   grd_avc_hw_helper_terminate (helper);
+ 
+-  if (g_error_matches (error, GRD_AVC_HW_HELPER_ERROR,
+-                       GRD_AVC_HW_HELPER_ERROR_TIMEOUT))
+-    ++encode_session_x264->hw_n_timeouts;
+-  else if (n_pictures == 0)
++  /* A helper, that never became ready, is an init failure, also on timeout */
++  if (during_init)
+     ++encode_session_x264->hw_n_init_failures;
++  else if (g_error_matches (error, GRD_AVC_HW_HELPER_ERROR,
++                            GRD_AVC_HW_HELPER_ERROR_TIMEOUT))
++    ++encode_session_x264->hw_n_timeouts;
+   else
+     ++encode_session_x264->hw_n_other_failures;
+ 
+@@ -557,22 +560,38 @@ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+       hw_helper_disable (encode_session_x264);
+       return;
+     }
++  /*
++   * A protocol mismatch during initialization (old helper, missing
++   * features, other reference scheme) does not go away by retrying.
++   */
++  if (during_init &&
++      g_error_matches (error, GRD_AVC_HW_HELPER_ERROR,
++                       GRD_AVC_HW_HELPER_ERROR_PROTOCOL))
++    {
++      g_warning ("[RDP] Hardware AVC helper (pid %s) is incompatible: %s. "
++                 "Hardware encoding disabled for this session",
++                 id, error->message);
++      hw_helper_disable (encode_session_x264);
++      return;
++    }
+ 
+   retry_delay_us = hw_helper_count_failure (encode_session_x264);
+   if (retry_delay_us < 0)
+     {
+       g_warning ("[RDP] Hardware AVC helper (pid %s) failed during %s after %"
+-                 G_GUINT64_FORMAT " pictures (%s), failure %u/%u. Hardware "
+-                 "encoding disabled for this session",
++                 G_GUINT64_FORMAT " pictures (%s%s%s), failure %u/%u. "
++                 "Hardware encoding disabled for this session",
+                  id, stage, n_pictures, error->message,
++                 view ? ", " : "", view ? view : "",
+                  encode_session_x264->hw_n_failures, HW_HELPER_MAX_FAILURES);
+     }
+   else
+     {
+       g_warning ("[RDP] Hardware AVC helper (pid %s) failed during %s after %"
+-                 G_GUINT64_FORMAT " pictures (%s), failure %u/%u. Next "
++                 G_GUINT64_FORMAT " pictures (%s%s%s), failure %u/%u. Next "
+                  "helper in %" G_GINT64_FORMAT " s",
+                  id, stage, n_pictures, error->message,
++                 view ? ", " : "", view ? view : "",
+                  encode_session_x264->hw_n_failures, HW_HELPER_MAX_FAILURES,
+                  retry_delay_us / G_USEC_PER_SEC);
+     }
+@@ -618,9 +637,16 @@ hw_helper_spawn (GrdEncodeSessionX264 *encode_session_x264,
+     }
+ 
+   ++encode_session_x264->hw_n_starts;
+-  g_debug ("[RDP] Starting hardware AVC helper (pid %s, %s)",
+-           grd_avc_hw_helper_get_id (encode_session_x264->hw_pending_helper),
+-           reason);
++  /* Recycling is routine; starts after failures are worth a message */
++  if (encode_session_x264->hw_n_failures > 0)
++    g_message ("[RDP] Starting hardware AVC helper (pid %s, %s, after %u "
++               "failures)",
++               grd_avc_hw_helper_get_id (encode_session_x264->hw_pending_helper),
++               reason, encode_session_x264->hw_n_failures);
++  else
++    g_debug ("[RDP] Starting hardware AVC helper (pid %s, %s)",
++             grd_avc_hw_helper_get_id (encode_session_x264->hw_pending_helper),
++             reason);
+ }
+ 
+ static gboolean
+@@ -727,11 +753,29 @@ hw_helper_maintain (GrdEncodeSessionX264 *encode_session_x264,
+         case GRD_AVC_HW_HELPER_FAILED:
+           encode_session_x264->hw_pending_helper = NULL;
+           hw_helper_note_failure (encode_session_x264, pending_helper,
+-                                  "initialization", error);
++                                  "initialization", NULL, error);
+           break;
+         }
+     }
+ 
++  /*
++   * Once hardware encoding is disabled (repeated failures of new helpers),
++   * the live helper cannot be replaced any more. Retire it at its recycle
++   * threshold instead of letting its fd leak grow until it fails; x264 takes
++   * over with an IDR picture. During a back-off, recycling only waits.
++   */
++  if (encode_session_x264->hw_disabled && encode_session_x264->hw_helper &&
++      hw_helper_needs_recycling (encode_session_x264,
++                                 encode_session_x264->hw_helper))
++    {
++      g_message ("[RDP] Retiring hardware AVC helper (pid %s) at its recycle "
++                 "threshold: hardware encoding is disabled for this session",
++                 grd_avc_hw_helper_get_id (encode_session_x264->hw_helper));
++      grd_avc_hw_helper_terminate (encode_session_x264->hw_helper);
++      encode_session_x264->hw_helper = NULL;
++      update_aux_view_limit (encode_session_x264);
++    }
++
+   if (encode_session_x264->hw_pending_helper ||
+       encode_session_x264->hw_disabled ||
+       g_get_monotonic_time () < encode_session_x264->hw_retry_time_us)
+@@ -769,7 +813,9 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
+     {
+       encode_session_x264->hw_helper = NULL;
+       update_aux_view_limit (encode_session_x264);
+-      hw_helper_note_failure (encode_session_x264, helper, "encoding", error);
++      hw_helper_note_failure (encode_session_x264, helper, "encoding",
++                              is_aux_view ? "auxiliary view" : "main view",
++                              error);
+       return NULL;
+     }
+ 
+@@ -1223,8 +1269,20 @@ gboolean
+ grd_encode_session_x264_wants_hw_helper (void)
+ {
+   const char *path = g_getenv (HW_HELPER_ENV);
++  static gsize warned = 0;
++
++  if (!path)
++    return FALSE;
++  if (g_file_test (path, G_FILE_TEST_IS_EXECUTABLE))
++    return TRUE;
+ 
+-  return path && g_file_test (path, G_FILE_TEST_IS_EXECUTABLE);
++  if (g_once_init_enter (&warned))
++    {
++      g_warning ("[RDP] %s=%s is not an executable file, encoding AVC with "
++                 "x264 only", HW_HELPER_ENV, path);
++      g_once_init_leave (&warned, 1);
++    }
++  return FALSE;
+ }
+ 
+ GrdEncodeSessionX264 *

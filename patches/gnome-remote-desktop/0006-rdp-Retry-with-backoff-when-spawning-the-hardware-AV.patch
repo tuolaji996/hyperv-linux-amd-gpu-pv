@@ -1,0 +1,86 @@
+From d4ff313f71db4a5c1cd87e4dc18f49e23c60aeea Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 00:11:20 +0000
+Subject: [PATCH 06/16] rdp: Retry with backoff when spawning the hardware AVC
+ helper fails
+
+fork() can fail transiently (EAGAIN); count it like any other helper
+failure instead of disabling the hardware path for the session.
+---
+ src/grd-encode-session-x264.c | 46 +++++++++++++++++++++++------------
+ 1 file changed, 30 insertions(+), 16 deletions(-)
+
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index 5a6ae72..bdea227 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -426,6 +426,32 @@ get_n_pictures (GrdEncodeSessionX264 *encode_session_x264)
+   return encode_session_x264->aux_picture.data ? 2 : 1;
+ }
+ 
++/*
++ * Rare stalls are expected. Only give up, when helpers fail repeatedly
++ * without a healthy one in between (see hw_helper_encode_picture ()).
++ * Failures during initialization never reset the counter. Returns the delay
++ * until the next attempt, or -1 if no further helper will be started.
++ */
++static int64_t
++hw_helper_count_failure (GrdEncodeSessionX264 *encode_session_x264)
++{
++  int64_t retry_delay_us;
++
++  ++encode_session_x264->hw_n_failures;
++  if (encode_session_x264->hw_n_failures >= HW_HELPER_MAX_FAILURES)
++    {
++      encode_session_x264->hw_disabled = TRUE;
++      return -1;
++    }
++
++  retry_delay_us = HW_HELPER_RETRY_DELAY_US <<
++                   MIN (encode_session_x264->hw_n_failures - 1, 4);
++  encode_session_x264->hw_retry_time_us =
++    g_get_monotonic_time () + retry_delay_us;
++
++  return retry_delay_us;
++}
++
+ static void
+ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+                         GrdAvcHwHelper        *helper,
+@@ -446,24 +472,11 @@ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+   else
+     ++encode_session_x264->hw_n_other_failures;
+ 
+-  /*
+-   * Rare stalls are expected. Only give up, when helpers fail repeatedly
+-   * without a healthy one in between (see hw_helper_encode_picture ()).
+-   * Failures during initialization never reset the counter.
+-   */
+-  ++encode_session_x264->hw_n_failures;
+-  if (encode_session_x264->hw_n_failures >= HW_HELPER_MAX_FAILURES)
+-    encode_session_x264->hw_disabled = TRUE;
+-
+-  retry_delay_us = HW_HELPER_RETRY_DELAY_US <<
+-                   MIN (encode_session_x264->hw_n_failures - 1, 4);
+-  encode_session_x264->hw_retry_time_us =
+-    g_get_monotonic_time () + retry_delay_us;
+-
+   /* The decoder state no longer matches the x264 encoder */
+   encode_session_x264->x264_needs_idr = TRUE;
+ 
+-  if (encode_session_x264->hw_disabled)
++  retry_delay_us = hw_helper_count_failure (encode_session_x264);
++  if (retry_delay_us < 0)
+     {
+       g_warning ("[RDP] Hardware AVC helper (pid %i) failed during %s after %"
+                  G_GUINT64_FORMAT " frames (%s), failure %u/%u. No further "
+@@ -503,7 +516,8 @@ hw_helper_spawn (GrdEncodeSessionX264 *encode_session_x264,
+     {
+       g_warning ("[RDP] Failed to spawn hardware AVC helper: %s",
+                  error->message);
+-      encode_session_x264->hw_disabled = TRUE;
++      ++encode_session_x264->hw_n_init_failures;
++      hw_helper_count_failure (encode_session_x264);
+       return;
+     }
+ 

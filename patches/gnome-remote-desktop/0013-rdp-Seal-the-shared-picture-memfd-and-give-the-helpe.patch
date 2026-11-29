@@ -1,0 +1,98 @@
+From 1f7ca79e7b88aa71c0c96c5249c97400282bb62e Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 04:32:42 +0000
+Subject: [PATCH 13/16] rdp: Seal the shared picture memfd and give the helper
+ a read-only descriptor
+
+The helper runs the driver stack that is isolated because it is unreliable.
+Seal the memfd's size (F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), so that a
+helper cannot truncate it and make g-r-d take SIGBUS on its next write, and
+pass the helper a read-only descriptor of it (reopened through
+/proc/self/fd), so that it cannot write into the pictures. Verified with the
+helper: fd 4 is O_RDONLY, encoding works.
+---
+ src/grd-encode-session-x264.c | 29 ++++++++++++++++++++++++++---
+ 1 file changed, 26 insertions(+), 3 deletions(-)
+
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index dc98956..4db4aea 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -178,6 +178,8 @@ struct _GrdEncodeSessionX264
+   /* Hardware helper; only accessed from the encode thread */
+   char *hw_helper_path;
+   int hw_shm_fd;
++  /* Read-only descriptor of the same memfd, handed to the helpers */
++  int hw_shm_helper_fd;
+   size_t hw_shm_size;
+   gboolean pictures_shared;
+   /* Live helper: encodes the pictures */
+@@ -619,7 +621,7 @@ hw_helper_spawn (GrdEncodeSessionX264 *encode_session_x264,
+ 
+   encode_session_x264->hw_pending_helper =
+     grd_avc_hw_helper_spawn (encode_session_x264->hw_helper_path,
+-                             encode_session_x264->hw_shm_fd,
++                             encode_session_x264->hw_shm_helper_fd,
+                              encode_session_x264->surface_width,
+                              encode_session_x264->surface_height,
+                              encode_session_x264->refresh_rate,
+@@ -1027,13 +1029,22 @@ nv12_pictures_init_shared (GrdEncodeSessionX264 *encode_session_x264,
+ {
+   size_t picture_size = (size_t) surface_width * surface_height * 3 / 2;
+   size_t size = picture_size * (create_auxiliary_view ? 2 : 1);
++  g_autofree char *proc_path = NULL;
+   void *data;
++  int ro_fd;
+   int fd;
+ 
+-  fd = memfd_create ("grd-avc-main-picture", MFD_CLOEXEC);
++  /*
++   * The helper runs the GPU driver stack that is isolated because it is
++   * unreliable. Seal the size, so that it cannot truncate the memfd (g-r-d
++   * would take SIGBUS on its next write), and hand it a read-only
++   * descriptor, so that it cannot write into the pictures.
++   */
++  fd = memfd_create ("grd-avc-main-picture", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+   if (fd < 0)
+     return FALSE;
+-  if (ftruncate (fd, size) < 0)
++  if (ftruncate (fd, size) < 0 ||
++      fcntl (fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) < 0)
+     {
+       close (fd);
+       return FALSE;
+@@ -1044,8 +1055,17 @@ nv12_pictures_init_shared (GrdEncodeSessionX264 *encode_session_x264,
+       close (fd);
+       return FALSE;
+     }
++  proc_path = g_strdup_printf ("/proc/self/fd/%d", fd);
++  ro_fd = open (proc_path, O_RDONLY | O_CLOEXEC);
++  if (ro_fd < 0)
++    {
++      munmap (data, size);
++      close (fd);
++      return FALSE;
++    }
+ 
+   encode_session_x264->hw_shm_fd = fd;
++  encode_session_x264->hw_shm_helper_fd = ro_fd;
+   encode_session_x264->hw_shm_size = size;
+   encode_session_x264->pictures_shared = TRUE;
+ 
+@@ -1408,6 +1428,8 @@ grd_encode_session_x264_finalize (GObject *object)
+       encode_session_x264->aux_picture.data = NULL;
+       close (encode_session_x264->hw_shm_fd);
+       encode_session_x264->hw_shm_fd = -1;
++      close (encode_session_x264->hw_shm_helper_fd);
++      encode_session_x264->hw_shm_helper_fd = -1;
+     }
+   g_clear_pointer (&encode_session_x264->x264, x264_encoder_close);
+ 
+@@ -1431,6 +1453,7 @@ grd_encode_session_x264_init (GrdEncodeSessionX264 *encode_session_x264)
+   encode_session_x264->pending_encodes = g_hash_table_new (NULL, NULL);
+   encode_session_x264->bitstreams = g_hash_table_new (NULL, NULL);
+   encode_session_x264->hw_shm_fd = -1;
++  encode_session_x264->hw_shm_helper_fd = -1;
+ 
+   g_mutex_init (&encode_session_x264->pending_encodes_mutex);
+   g_mutex_init (&encode_session_x264->bitstreams_mutex);

@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [1.0.0-rc.1] — unreleased (release candidate / technical preview)
+
+First public release candidate: AMD GPU-PV acceleration for a regular Hyper-V Ubuntu VM with hardware
+H.264 AVC420/AVC444v2 RDP encoding for GNOME Remote Desktop 50.2. Demonstrated on one reference machine
+(Ryzen 9 5900XT, Radeon RX 6900 XT, Windows 11, Ubuntu 26.04.1).
+
+### Added
+
+- **GPU-PV guest integration**: host preflight and VM GPU-partition scripts (`host/`, experimental, not yet run
+  on a real Windows host), guest provisioning
+  derived from Mirage (`guest/provision/`), and documentation for obtaining the D3D12 runtime and AMD
+  user-mode driver files (including `libamdenc64.so` for video encode) from the user's own host.
+  Verified OpenGL 4.6 through Mesa D3D12.
+- **Scoped GPU desktop rendering** for the headless GNOME Shell (`guest/desktop-gpu/`): per-start probe,
+  crash-loop guard, kill switch, rollback; gnome-remote-desktop explicitly shielded from D3D12 variables.
+  Installed but not yet active on the reference machine.
+- **GNOME Remote Desktop 50.2 patch series** (`patches/gnome-remote-desktop/`, 16 patches): backport of the
+  x264 software AVC encode session (MR !433, Cong Zhang) and an out-of-process hardware AVC helper client.
+- **`grd-vaenc-next` encoder helper** (`encoder/helper/`): raw libva H.264 encoder core on Mesa D3D12 for AVC420
+  and AVC444v2, protocol version 3, reference scheme 2 (per-view references, long-term auxiliary view) by
+  default, frame_num wrap-around handling, per-picture slice-header self-check, H.264 level from the real
+  picture rate, bubblewrap wrapper.
+- **Fault tolerance**: 0.5 s per-picture watchdog, 5 s init timeout, SIGKILL and asynchronous reaping,
+  x264 fallback with decoder-state-correct IDR, retry back-off (10/20/40/80 s, give up after 5 failures),
+  verified IDR at every helper start, sealed memfd with a read-only descriptor for the helper, orphan
+  prevention, output size limits.
+- **Self-healing resources**: helper recycling at 100,000 pictures or half its fd limit, against the Mesa
+  D3D12 one-eventfd-per-picture leak.
+- **Deployment kit** (`deploy/`): user-level snapshots, `gpupv-ctl` (status, avc444, avc420, software,
+  rollback, logs, test-rollback, install-units), health checks, atomic configuration, locking, automatic
+  rollback after a crash loop, isolated test suite with production-refusal guards.
+- **Clipboard patch series** (`patches/clipboard/`, 10 patches, separately reversible): UTF-8 text, PNG/CF_DIB
+  image exchange, generated CF_HTML, asynchronous selection writes, immediate failure completion, longer client
+  wait, format-list coalescing, double-free fix, 64-megapixel PNG limit, 16-bit PNG conversion.
+- **Guided installers (experimental)**: `setup.sh` for the Ubuntu guest (phases check, provision, verify,
+  deps, build, deploy, optional desktop-gpu, summary; `--dry-run`, `--uninstall`) and `host/Install-GpuPv.ps1`
+  for the Windows host. Release candidates: never run end to end; the host scripts have not yet been run on a
+  real Windows host. The manual steps in docs/installation.md remain the validated reference.
+- **CI**: `.github/workflows/powershell.yml` parses every `host/*.ps1` and runs PSScriptAnalyzer (errors fail).
+- **Benchmarks, fault-injection and clipboard test harnesses** with sanitised results (`benchmarks/`, `tests/`),
+  reproducible charts (`docs/img/make_charts.py`).
+- Documentation: architecture, installation, host and guest setup, compatibility, benchmarks, stability,
+  clipboard, troubleshooting, rollback, known limitations, prior art; English and Simplified Chinese README.
+
+### Validated
+
+- 31-minute production-context soak, 36,569 hardware pictures, 0 failures/timeouts/fallbacks.
+- Helper freeze (~540 ms stall) and kill (70 ms) on the deployed build without client disconnect.
+- All four modes, manual rollback and automatic rollback exercised on the live reference system.
+- Clipboard matrix 62 pass / 6 fail (remaining failures are known limitations shared with stock).
+
+### Known issues
+
+See [docs/known-limitations.md](docs/known-limitations.md). Most important: not a universal installer yet;
+the guided installers and all host scripts are experimental and not yet run on a real Windows host / end to end;
+mstsc / macOS Windows App visual validation outstanding; Mesa D3D12 fd leak and rare encoder hang are contained,
+not fixed; one reference machine only.

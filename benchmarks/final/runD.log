@@ -1,0 +1,4 @@
+03:10:09 A_hw444_1080_r1_d3d12 valid=True srv=0.99 enc=0.60 fps=42.09/16.95 mbit=3.609
+03:11:30 A_hw444_1080_r2_d3d12 valid=True srv=0.98 enc=0.58 fps=40.14/16.67 mbit=3.562
+03:12:51 A_hw444_1080_r3_d3d12 valid=True srv=1.19 enc=0.76 fps=55.6/37.04 mbit=4.403
+runA done 03:12:54

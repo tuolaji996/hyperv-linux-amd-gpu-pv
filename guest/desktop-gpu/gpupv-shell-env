@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 tuolaji996 and contributors
+# Part of hyperv-linux-amd-gpu-pv: https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv
+# Status: installed on the reference machine, NOT yet activated or validated by a reboot there.
+# gpupv-shell-env: decides whether GNOME Shell (and the apps it launches) render on the
+# Hyper-V GPU-PV adapter through Mesa D3D12. Runs as ExecStartPre of org.gnome.Shell@.service
+# and writes an EnvironmentFile. Any doubt -> empty file -> normal CPU rendering.
+# Never applied to gnome-remote-desktop (it crashes with D3D12) or to a console (seat) session
+# (D3D12 cannot present on hyperv_drm).
+# Kill switch:  touch ~/.config/gpupv/disabled      Rollback:  ~/.local/bin/gpupv-rollback
+OUT="${1:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gpupv-shell.env}"
+STATE="${GPUPV_STATE:-$HOME/.cache/gpupv}"
+mkdir -p "$STATE" 2>/dev/null
+: > "$OUT" || exit 0
+say() { echo "gpupv: $*"; }
+[ -e "$HOME/.config/gpupv/disabled" ] && { say "kill switch present -> CPU rendering"; exit 0; }
+[ -n "$XDG_SEAT" ] && { say "seat session ($XDG_SEAT) -> CPU rendering"; exit 0; }
+if loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$(id -u)" '$2==u && $4 ~ /^seat/ {f=1} END{exit !f}'; then
+  say "user has a console (seat) session -> CPU rendering"; exit 0
+fi
+[ -r /dev/dxg ] && [ -e /usr/lib/wsl/lib/libd3d12.so ] || { say "GPU-PV device or libraries missing -> CPU rendering"; exit 0; }
+# crash-loop guard: third start within 3 minutes falls back to CPU
+NOW=$(date +%s); LOG="$STATE/starts"
+RECENT=$( { cat "$LOG" 2>/dev/null; } | awk -v n="$NOW" 'n-$1<180' )
+N=$(printf '%s\n' "$RECENT" | grep -c .)
+{ printf '%s\n' "$RECENT" | grep .; echo "$NOW"; } > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+[ "$N" -ge 2 ] && { say "desktop started $N times in the last 3 minutes -> CPU rendering (crash-loop guard)"; exit 0; }
+# live probe: the D3D12 driver must actually initialise on the host GPU
+R=$(GALLIUM_DRIVER=d3d12 timeout 10 eglinfo -B -p surfaceless 2>/dev/null | grep -m1 'renderer')
+case "$R" in
+  *D3D12*) echo "GALLIUM_DRIVER=d3d12" > "$OUT"; say "GPU rendering enabled:${R#*:}";;
+  *) say "D3D12 probe failed -> CPU rendering";;
+esac
+exit 0

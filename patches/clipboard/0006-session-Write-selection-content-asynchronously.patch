@@ -1,0 +1,126 @@
+From fc3f9eaae2c918134e085cfa6075d58079fa26cf Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 05:17:14 +0000
+Subject: [PATCH 06/10] session: Write selection content asynchronously
+
+grd_session_selection_write() wrote the whole clipboard content with a
+single blocking write() on the main thread. The pipe only holds 64 KiB,
+so the main thread, and with it the whole remote desktop session
+(graphics, input, clipboard), stalled for as long as the reading
+application took to consume the data, and indefinitely if it stopped
+reading without closing the pipe.
+
+Make the pipe non-blocking and write a copy of the content with
+g_output_stream_write_all_async(). SelectionWriteDone is sent once the
+write finished or failed.
+---
+ src/grd-session.c | 68 ++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 62 insertions(+), 6 deletions(-)
+
+diff --git a/src/grd-session.c b/src/grd-session.c
+index c2a8682..1305986 100644
+--- a/src/grd-session.c
++++ b/src/grd-session.c
+@@ -26,6 +26,7 @@
+ #include "grd-session.h"
+ 
+ #include <gio/gunixfdlist.h>
++#include <gio/gunixoutputstream.h>
+ #include <glib-object.h>
+ #include <glib-unix.h>
+ #include <libei.h>
+@@ -933,6 +934,45 @@ grd_session_set_selection (GrdSession *session,
+     g_warning ("Failed to set selection: %s", error->message);
+ }
+ 
++typedef struct
++{
++  GrdSession *session;
++  unsigned int serial;
++  GBytes *bytes;
++} SelectionWriteContext;
++
++static void
++on_selection_written (GObject      *source_object,
++                      GAsyncResult *result,
++                      gpointer      user_data)
++{
++  SelectionWriteContext *write_context = user_data;
++  GrdSession *session = write_context->session;
++  GrdSessionPrivate *priv = grd_session_get_instance_private (session);
++  g_autoptr (GError) error = NULL;
++  gboolean success;
++
++  success = g_output_stream_write_all_finish (G_OUTPUT_STREAM (source_object),
++                                              result, NULL, &error);
++  if (!success)
++    {
++      g_debug ("Failed to write selection for serial %u: %s",
++               write_context->serial, error->message);
++    }
++  g_output_stream_close (G_OUTPUT_STREAM (source_object), NULL, NULL);
++
++  if (priv->remote_desktop_session)
++    {
++      grd_dbus_mutter_remote_desktop_session_call_selection_write_done (
++        priv->remote_desktop_session, write_context->serial, success,
++        NULL, NULL, NULL);
++    }
++
++  g_bytes_unref (write_context->bytes);
++  g_object_unref (write_context->session);
++  g_free (write_context);
++}
++
+ void
+ grd_session_selection_write (GrdSession    *session,
+                              unsigned int   serial,
+@@ -943,6 +983,8 @@ grd_session_selection_write (GrdSession    *session,
+   g_autoptr (GError) error = NULL;
+   g_autoptr (GVariant) fd_variant = NULL;
+   g_autoptr (GUnixFDList) fd_list = NULL;
++  g_autoptr (GOutputStream) output_stream = NULL;
++  SelectionWriteContext *write_context;
+   int fd_idx = -1;
+   int fd;
+ 
+@@ -979,19 +1021,33 @@ grd_session_selection_write (GrdSession    *session,
+       return;
+     }
+ 
+-  if (write (fd, data, size) < 0)
++  /**
++   * Write asynchronously: a blocking write() of the whole content would
++   * block the main thread, and with it the whole session, for as long as
++   * the reading application takes to consume it.
++   */
++  if (!g_unix_set_fd_nonblocking (fd, TRUE, &error))
+     {
++      g_warning ("Failed to make pipe for serial %u non-blocking: %s",
++                 serial, error->message);
++      close (fd);
+       grd_dbus_mutter_remote_desktop_session_call_selection_write_done (
+         priv->remote_desktop_session, serial, FALSE, NULL, NULL, NULL);
+-
+-      close (fd);
+       return;
+     }
+ 
+-  grd_dbus_mutter_remote_desktop_session_call_selection_write_done (
+-    priv->remote_desktop_session, serial, TRUE, NULL, NULL, NULL);
++  output_stream = g_unix_output_stream_new (fd, TRUE);
++
++  write_context = g_new0 (SelectionWriteContext, 1);
++  write_context->session = g_object_ref (session);
++  write_context->serial = serial;
++  write_context->bytes = g_bytes_new (data, size);
+ 
+-  close (fd);
++  g_output_stream_write_all_async (output_stream,
++                                   g_bytes_get_data (write_context->bytes, NULL),
++                                   g_bytes_get_size (write_context->bytes),
++                                   G_PRIORITY_DEFAULT, NULL,
++                                   on_selection_written, write_context);
+ }
+ 
+ int

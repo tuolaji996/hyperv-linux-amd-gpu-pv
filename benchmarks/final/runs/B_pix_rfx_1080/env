@@ -1,0 +1,5 @@
+MOTION=6
+GRD_BIN=/usr/libexec/gnome-remote-desktop-daemon
+HELPER=
+GFX=/gfx
+RES=1920x1080

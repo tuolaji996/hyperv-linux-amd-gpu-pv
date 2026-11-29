@@ -1,0 +1,3 @@
+MOTION=6
+HELPER=$GPUPV_WORK/helper-next/helper-bwrap.sh
+RES=2560x1440

@@ -1,0 +1,59 @@
+From c78c5b702ab47ec481fe889e258be6c50b3911da Mon Sep 17 00:00:00 2001
+From: Pascal Nowack <Pascal.Nowack@gmx.de>
+Date: Mon, 24 Aug 2026 04:24:44 +0000
+Subject: [PATCH 01/10] clipboard-rdp: Stop double-freeing clip data entry on
+ shutdown
+
+There is a race condition in the clipboard handling where the client
+side can lock the clip data entry and then vanish. If the client
+vanishes after that before g-r-d completes the current lock operation, a
+double-free can occur, as the memory reference of the clip data entry is
+then managed by both the CLIPRDR server thread and the main thread. This
+case is very rare and hard to hit, but it is not impossible.
+
+To fix this issue, just let the CLIPRDR server thread fully manage the
+reference itself.
+
+Closes: https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/issues/355
+Part-of: <https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/merge_requests/423>
+(cherry picked from commit 487778fc55b838f22f8e4abc2b55c451d63a5f55)
+---
+ src/grd-clipboard-rdp.c | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index 6e1718a..585a158 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -1425,8 +1425,11 @@ cliprdr_client_lock_clipboard_data (CliprdrServerContext              *cliprdr_c
+     }
+   g_mutex_unlock (&clipboard_rdp->completion_mutex);
+ 
+-  if (clipboard_rdp->protocol_stopped)
+-    return CHANNEL_RC_OK;
++  if (!clipboard_rdp->completed_clip_data_entry)
++    {
++      clipboard_rdp->clipboard_retrieval_context.entry = NULL;
++      return CHANNEL_RC_OK;
++    }
+ 
+   g_assert (clipboard_rdp->completed_clip_data_entry);
+ 
+@@ -1451,6 +1454,7 @@ cliprdr_client_lock_clipboard_data (CliprdrServerContext              *cliprdr_c
+   g_hash_table_insert (clipboard_rdp->clip_data_table,
+                        GUINT_TO_POINTER (clip_data_id),
+                        g_steal_pointer (&entry));
++  clipboard_rdp->clipboard_retrieval_context.entry = NULL;
+ 
+   return CHANNEL_RC_OK;
+ }
+@@ -2521,8 +2525,7 @@ grd_clipboard_rdp_dispose (GObject *object)
+       g_clear_pointer (&clipboard_rdp->format_data_response, g_free);
+     }
+ 
+-  if (clipboard_rdp->clipboard_retrieval_id)
+-    g_clear_pointer (&clipboard_rdp->clipboard_retrieval_context.entry, g_free);
++  g_assert (!clipboard_rdp->clipboard_retrieval_context.entry);
+ 
+   g_clear_pointer (&clipboard_rdp->format_data_request_context, g_free);
+   g_clear_pointer (&clipboard_rdp->queued_server_formats, g_list_free);

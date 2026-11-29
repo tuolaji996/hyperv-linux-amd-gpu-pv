@@ -1,0 +1,58 @@
+# Build output
+build/
+_build/
+builddir/
+*.o
+*.a
+*.so
+*.so.*
+*.dll
+*.exe
+*.pdb
+encoder/helper/grd-vaenc-next
+encoder/helper/grd-vaenc-next-testing
+
+# Proprietary driver files (never commit; see NOTICE)
+amdxc64.so
+libamdenc64.so
+libdxcore.so
+libd3d12*.so
+libD3D12*.so
+
+# Local machine configuration
+helper-ns.conf
+*.local.conf
+
+# Credentials, certificates, keys
+testpw
+testpw*
+grddata/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.env
+
+# Raw test and benchmark output (commit only sanitised results)
+results/raw/
+*.h264
+*.264
+*.yuv
+*.nv12
+*.raw
+core
+core.*
+
+# Editor / OS / tool artefacts
+*~
+*.swp
+.vscode/
+.idea/
+.DS_Store
+__pycache__/
+*.pyc
+.claude/
+*.jsonl

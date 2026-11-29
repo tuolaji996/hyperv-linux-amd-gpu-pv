@@ -1,0 +1,34 @@
+== K_hw420   MOTION=6 GRD_ENV=GRD_AVC_HW_AVC420=1 HELPER=$GPUPV_WORK/helper-next/helper-bwrap.sh RES=1920x1080
+-- grd
+  !! (gnome-remote-desktop-daemon:950405): GLib-CRITICAL **: 03:20:24.555: g_close(fd:0) failed with EBADF. The tracking of file descriptors got messed up
+  t-11.311 m-17.311  Starting hardware AVC helper (pid 950990, new session)
+  t-11.310 m-17.310  Created x264 encode session for surface with size 1920x1080
+  t-10.939 m-16.939  Hardware AVC helper started (pid 950990, 1920x1088, 1 pictures per frame, reference scheme 0: single reference), switch 371.4 ms after spawn
+  t+10.244 m+4.244  AVC encode session closed (AVC420, reference scheme 0): 571 hardware pictures (0 aux, 2211 kB), 3 x264 pictures, 1 helper starts, 0 recycles, 0 init failures, 0 timeouts, 0 other failures, max 471 open fds in a helper, hardware la
+  t+10.244 m+4.244  AVC hardware: 571 pictures (0 aux), 2211 kB (0 kB aux); non-key main views: 570 after main (avg 3808 B), 0 after aux (avg 0 B)
+  t+10.244 m+4.244  AVC hardware encode latency over 571 pictures: median 13.30 ms, p95 31.05 ms, p99 35.90 ms, max 46.36 ms
+  t+10.244 m+4.244  AVC x264: 3 pictures (0 aux), 45 kB (0 kB aux); non-key main views: 2 after main (avg 21950 B), 0 after aux (avg 0 B)
+  t+10.244 m+4.244  AVC x264 encode latency over 3 pictures: median 20.80 ms, p95 22.71 ms, p99 22.71 ms, max 22.71 ms
+  hardware: key main views = 1 (frames 571 - aux 0 - P main 570)
+  x264: key main views = 1 (frames 3 - aux 0 - P main 2)
+-- tap
+-- client
+  client.log: 574 frames AVC420=574
+  first frame 0.787 s after client start
+  gaps >100 ms: 109ms@t-11.172 m-17.172, 165ms@t-11.063 m-17.063, 6165ms@t-10.850 m-16.850
+  max gap during motion: 39 ms; frames during motion: 337
+  last frames: m+0.048 m+0.057 m+0.077
+  client errors: 4, e.g. [03:20:47:709] [950526:000e82b3] [TRACE][com.freerdp.channels.rdpgfx.client] - [rdpgfx_recv_wire_to_surface_1_pdu]: RecvW[03:20:51:894] [950526:000e80fe] [ERROR][com.freerdp.utils.
+  client alive at end: yes
+-- pixels (last shot)
+  alignment: best offset (0, 0) (Y PSNR 34.0 dB, next best 17.2 dB)
+  whole screen               PSNR  Y= 34.0  Cb= 22.8  Cr= 21.7 dB   chroma_off_by>16:  11.99%   max_chroma_err=149
+  coloured text swatches     PSNR  Y= 33.0  Cb= 22.8  Cr= 23.7 dB   chroma_off_by>16:  19.41%   max_chroma_err=149
+  gradients                  PSNR  Y= 32.2  Cb= 30.6  Cr= 30.0 dB   chroma_off_by>16:   5.57%   max_chroma_err=68
+  1-px chroma patterns       PSNR  Y= 23.2  Cb= 11.0  Cr=  9.6 dB   chroma_off_by>16:  84.03%   max_chroma_err=133
+  terminal text              PSNR  Y= 39.2  Cb= 28.8  Cr= 29.4 dB   chroma_off_by>16:  12.07%   max_chroma_err=75
+  code (syntax colours)      PSNR  Y= 40.8  Cb= 32.7  Cr= 32.6 dB   chroma_off_by>16:   6.43%   max_chroma_err=59
+-- processes
+  final SIGTERM: exited after 8 ms
+  descendants seen: 950990:bwrap 951003:grd-vaenc-next
+  max memfd shm in daemon: 2; helper pids: 1, max fds per helper: 951003:588

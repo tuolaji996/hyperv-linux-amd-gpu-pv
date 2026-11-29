@@ -1,0 +1,16 @@
+# Reference copy of the file gpupv-ctl generates on the reference machine (rendered output, sanitised:
+# /home/<user> stands for $HOME). Do not install by hand: `gpupv-ctl install-units` and the mode
+# switches write these files with the real paths.
+# Installed as: ~/.config/systemd/user/gpupv-auto-rollback.service
+# Managed by gpupv-ctl (gpupv-ctl install-units). Started by OnFailure= of 60-gpupv.conf when
+# gnome-remote-desktop-headless.service enters the failed state (crash loop, start-limit-hit, failed preflight).
+# Restores the stock daemon. Depends on nothing from ~/.local/lib/gpupv; if gpupv-ctl itself is
+# missing or fails, the inline fallback removes the drop-in and restarts the stock service.
+[Unit]
+Description=gpupv: roll gnome-remote-desktop-headless.service back to the stock daemon
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+TimeoutStartSec=300
+ExecStart=/bin/sh -c 'if [ -x "/home/<user>/.local/bin/gpupv-ctl" ] && "/home/<user>/.local/bin/gpupv-ctl" rollback --auto; then exit 0; fi; echo "gpupv-ctl unusable, inline fallback rollback" >&2; rm -f "/home/<user>/.config/systemd/user/gnome-remote-desktop-headless.service.d/60-gpupv.conf"; systemctl --user daemon-reload; systemctl --user reset-failed "gnome-remote-desktop-headless.service"; systemctl --user restart "gnome-remote-desktop-headless.service"'

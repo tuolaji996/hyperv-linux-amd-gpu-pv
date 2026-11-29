@@ -1,0 +1,275 @@
+From 9c88019693305eeb41c23a35a78f391736cfaa3a Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 05:16:44 +0000
+Subject: [PATCH 05/10] clipboard-rdp: Exchange PNG images with Windows clients
+
+Windows applications register PNG data under the name "PNG", while
+grd only knew the name "image/png" used by FreeRDP clients. So PNG data
+from Windows clients (Snipping Tool, browsers, Office) was dropped, and
+PNG-only server clipboards (GNOME Shell screenshots, Chromium based
+applications, and every image whose owner exited, as Mutter's clipboard
+manager then only keeps image/png) offered no format Windows
+applications can paste.
+
+Map "PNG" to image/png in both directions without conversion, and, if
+the server clipboard has image/png but no image/bmp, also offer CF_DIB
+converted from the PNG data with cairo. WinPR in distributions is often
+built without PNG support, so it cannot be used for this.
+---
+ src/grd-clipboard-rdp.c | 173 +++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 169 insertions(+), 4 deletions(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index e47a6f8..33c63df 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -21,6 +21,7 @@
+ 
+ #include "grd-clipboard-rdp.h"
+ 
++#include <cairo.h>
+ #include <glib/gstdio.h>
+ #include <winpr/clipboard.h>
+ 
+@@ -48,6 +49,9 @@
+ #define GRD_CF_JPEG 0xD012
+ #define GRD_CF_GIF 0xD013
+ #define GRD_CF_TEXT_URILIST 0xD014
++/* "PNG" is the name Windows applications register for PNG data */
++#define GRD_CFSTR_WIN_PNG "PNG"
++#define GRD_CF_WIN_PNG 0xD015
+ 
+ typedef struct _ServerFormatListUpdateContext
+ {
+@@ -63,6 +67,7 @@ typedef struct _ServerFormatDataRequestContext
+   uint32_t dst_format_id;
+   gboolean needs_null_terminator;
+   gboolean needs_conversion;
++  gboolean png_to_dib;
+ } ServerFormatDataRequestContext;
+ 
+ typedef struct _ClientFormatDataRequestContext
+@@ -107,6 +112,7 @@ struct _GrdClipboardRdp
+   uint64_t serial;
+ 
+   GHashTable *allowed_server_formats;
++  gboolean dib_from_png;
+   GList *pending_server_formats;
+   GList *queued_server_formats;
+   GList *latest_server_formats;
+@@ -306,7 +312,8 @@ send_mime_type_list (GrdClipboardRdp *clipboard_rdp,
+   update_clipboard_serial (clipboard_rdp);
+ 
+   n_formats = g_list_length (mime_type_list);
+-  cliprdr_formats = g_malloc0 (n_formats * sizeof (CLIPRDR_FORMAT));
++  /* Room for "PNG" and a CF_DIB synthesized from image/png */
++  cliprdr_formats = g_malloc0 ((n_formats + 2) * sizeof (CLIPRDR_FORMAT));
+   for (i = 0, l = mime_type_list; i < n_formats; ++i, l = l->next)
+     {
+       mime_type = GPOINTER_TO_UINT (l->data);
+@@ -370,6 +377,27 @@ send_mime_type_list (GrdClipboardRdp *clipboard_rdp,
+         g_list_append (clipboard_rdp->pending_server_formats, l->data);
+     }
+ 
++  /**
++   * Windows applications don't know the format "image/png". Also offer PNG
++   * data under the name Windows uses ("PNG") and, when the server clipboard
++   * has no image/bmp (e.g. screenshots, browsers, or any image after its
++   * owner exited), a CF_DIB converted from the PNG data.
++   */
++  clipboard_rdp->dib_from_png = FALSE;
++  if (g_list_find (mime_type_list, GUINT_TO_POINTER (GRD_MIME_TYPE_IMAGE_PNG)))
++    {
++      cliprdr_formats[n_formats].formatId = GRD_CF_WIN_PNG;
++      cliprdr_formats[n_formats].formatName = GRD_CFSTR_WIN_PNG;
++      ++n_formats;
++
++      if (!g_list_find (mime_type_list, GUINT_TO_POINTER (GRD_MIME_TYPE_IMAGE_BMP)))
++        {
++          cliprdr_formats[n_formats].formatId = CF_DIB;
++          ++n_formats;
++          clipboard_rdp->dib_from_png = TRUE;
++        }
++    }
++
+   format_list.common.msgType = CB_FORMAT_LIST;
+   format_list.formats = cliprdr_formats;
+   format_list.numFormats = n_formats;
+@@ -835,6 +863,120 @@ serialize_file_list (FILEDESCRIPTORW  *files,
+   Stream_Free (s, FALSE);
+ }
+ 
++typedef struct
++{
++  const uint8_t *data;
++  uint32_t size;
++  uint32_t offset;
++} PngReadContext;
++
++static cairo_status_t
++read_png_from_memory (void          *user_data,
++                      unsigned char *data,
++                      unsigned int   length)
++{
++  PngReadContext *ctx = user_data;
++
++  if (length > ctx->size - ctx->offset)
++    return CAIRO_STATUS_READ_ERROR;
++
++  memcpy (data, ctx->data + ctx->offset, length);
++  ctx->offset += length;
++
++  return CAIRO_STATUS_SUCCESS;
++}
++
++/**
++ * Decodes PNG data and returns it as CF_DIB: a BITMAPINFOHEADER followed by
++ * bottom-up 32 bpp BI_RGB rows (BGRA, not premultiplied).
++ */
++static uint8_t *
++convert_png_to_dib (const uint8_t *src_data,
++                    uint32_t       src_size,
++                    uint32_t      *dst_size)
++{
++  PngReadContext ctx = { .data = src_data, .size = src_size };
++  cairo_surface_t *surface;
++  cairo_format_t format;
++  const uint8_t *src_pixels;
++  uint8_t *dst_data;
++  uint8_t *dst;
++  int width, height, src_stride;
++  uint64_t image_size;
++  int x, y;
++
++  *dst_size = 0;
++
++  surface = cairo_image_surface_create_from_png_stream (read_png_from_memory,
++                                                        &ctx);
++  if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS)
++    {
++      cairo_surface_destroy (surface);
++      return NULL;
++    }
++
++  cairo_surface_flush (surface);
++  format = cairo_image_surface_get_format (surface);
++  width = cairo_image_surface_get_width (surface);
++  height = cairo_image_surface_get_height (surface);
++  src_stride = cairo_image_surface_get_stride (surface);
++  src_pixels = cairo_image_surface_get_data (surface);
++
++  image_size = (uint64_t) width * height * 4;
++  if ((format != CAIRO_FORMAT_ARGB32 && format != CAIRO_FORMAT_RGB24) ||
++      !src_pixels || width <= 0 || height <= 0 ||
++      image_size > UINT32_MAX - 40)
++    {
++      cairo_surface_destroy (surface);
++      return NULL;
++    }
++
++  dst_data = g_malloc0 (40 + image_size);
++  dst = dst_data;
++  /* BITMAPINFOHEADER */
++  *(uint32_t *) (dst + 0) = GUINT32_TO_LE (40);
++  *(int32_t *) (dst + 4) = GINT32_TO_LE (width);
++  *(int32_t *) (dst + 8) = GINT32_TO_LE (height);
++  *(uint16_t *) (dst + 12) = GUINT16_TO_LE (1);
++  *(uint16_t *) (dst + 14) = GUINT16_TO_LE (32);
++  *(uint32_t *) (dst + 16) = GUINT32_TO_LE (0); /* BI_RGB */
++  *(uint32_t *) (dst + 20) = GUINT32_TO_LE ((uint32_t) image_size);
++  *(int32_t *) (dst + 24) = GINT32_TO_LE (2835);
++  *(int32_t *) (dst + 28) = GINT32_TO_LE (2835);
++  dst += 40;
++
++  for (y = height - 1; y >= 0; --y)
++    {
++      const uint32_t *src_row = (const uint32_t *) (src_pixels + y * src_stride);
++
++      for (x = 0; x < width; ++x)
++        {
++          uint32_t pixel = src_row[x];
++          uint8_t a = format == CAIRO_FORMAT_ARGB32 ? pixel >> 24 : 0xFF;
++          uint8_t r = pixel >> 16;
++          uint8_t g = pixel >> 8;
++          uint8_t b = pixel;
++
++          if (a != 0xFF && a != 0)
++            {
++              r = (r * 255 + a / 2) / a;
++              g = (g * 255 + a / 2) / a;
++              b = (b * 255 + a / 2) / a;
++            }
++
++          *dst++ = b;
++          *dst++ = g;
++          *dst++ = r;
++          *dst++ = a;
++        }
++    }
++
++  cairo_surface_destroy (surface);
++  *dst_size = 40 + (uint32_t) image_size;
++
++  return dst_data;
++}
++
+ /**
+  * Wraps HTML from the server clipboard into the Windows "HTML Format"
+  * (CF_HTML): a header with byte offsets, followed by the HTML with fragment
+@@ -962,7 +1104,16 @@ grd_clipboard_rdp_submit_requested_server_content (GrdClipboard *clipboard,
+ 
+   if (src_data)
+     {
+-      if (mime_type == GRD_MIME_TYPE_TEXT_HTML)
++      if (request_context->png_to_dib)
++        {
++          dst_data = convert_png_to_dib (src_data, src_size, &dst_size);
++          if (!dst_data)
++            {
++              g_warning ("[RDP.CLIPRDR] Converting clipboard content for "
++                         "client failed: Invalid PNG data");
++            }
++        }
++      else if (mime_type == GRD_MIME_TYPE_TEXT_HTML)
+         {
+           dst_data = build_cf_html (src_data, src_size, &dst_size);
+           if (!dst_data)
+@@ -1305,8 +1456,10 @@ cliprdr_client_format_list (CliprdrServerContext      *cliprdr_context,
+           mime_type = GRD_MIME_TYPE_IMAGE_GIF;
+         }
+       else if (format_list->formats[i].formatName &&
+-               strcmp (format_list->formats[i].formatName,
+-                       GRD_CFSTR_MIME_PNG) == 0)
++               (strcmp (format_list->formats[i].formatName,
++                        GRD_CFSTR_MIME_PNG) == 0 ||
++                strcmp (format_list->formats[i].formatName,
++                        GRD_CFSTR_WIN_PNG) == 0))
+         {
+           mime_type = GRD_MIME_TYPE_IMAGE_PNG;
+         }
+@@ -1698,6 +1851,17 @@ request_server_format_data (gpointer user_data)
+   request_context = clipboard_rdp->format_data_request_context;
+   mime_type = request_context->mime_type;
+ 
++  if (mime_type == GRD_MIME_TYPE_IMAGE_BMP &&
++      clipboard_rdp->dib_from_png &&
++      g_hash_table_contains (clipboard_rdp->allowed_server_formats,
++                             GUINT_TO_POINTER (GRD_MIME_TYPE_IMAGE_PNG)))
++    {
++      /* CF_DIB was synthesized from image/png, see send_mime_type_list() */
++      mime_type = request_context->mime_type = GRD_MIME_TYPE_IMAGE_PNG;
++      request_context->needs_conversion = FALSE;
++      request_context->png_to_dib = TRUE;
++    }
++
+   if (!g_hash_table_contains (clipboard_rdp->allowed_server_formats,
+                               GUINT_TO_POINTER (mime_type)))
+     {
+@@ -1807,6 +1971,7 @@ cliprdr_client_format_data_request (CliprdrServerContext              *cliprdr_c
+       mime_type = GRD_MIME_TYPE_IMAGE_JPEG;
+       break;
+     case GRD_CF_PNG:
++    case GRD_CF_WIN_PNG:
+       mime_type = GRD_MIME_TYPE_IMAGE_PNG;
+       break;
+     case GRD_CF_TEXT_URILIST:

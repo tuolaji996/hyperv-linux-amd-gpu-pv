@@ -1,0 +1,111 @@
+name: Compatibility report
+description: Report a hardware / software combination that worked, partly worked or failed.
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports of failures are as useful as successes. Fill in what you can and remove
+        personal data (user names, host names, IP addresses, e-mail addresses) from any output.
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall result
+      options:
+        - Works
+        - Partly works
+        - Does not work
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+      placeholder: e.g. Radeon RX 6900 XT 16 GB
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: AMD Windows driver version
+      placeholder: e.g. 32.0.21045.29003
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: Host CPU
+  - type: input
+    id: host
+    attributes:
+      label: Windows edition and build
+      placeholder: e.g. Windows 11 Pro, build 26300
+    validations:
+      required: true
+  - type: textarea
+    id: partition
+    attributes:
+      label: VM GPU partition settings
+      description: Output of Get-VMGpuPartitionAdapter for the VM, and VRAM / encode / decode / compute values if you changed them.
+      render: text
+  - type: input
+    id: guest
+    attributes:
+      label: Guest distribution
+      placeholder: e.g. Ubuntu 26.04.1 LTS
+    validations:
+      required: true
+  - type: input
+    id: kernel
+    attributes:
+      label: Guest kernel and dxgkrnl source
+      placeholder: e.g. 7.0.0-44-generic, dxgkrnl-dkms <commit>
+    validations:
+      required: true
+  - type: input
+    id: mesa
+    attributes:
+      label: Mesa version
+    validations:
+      required: true
+  - type: input
+    id: grd
+    attributes:
+      label: gnome-remote-desktop version and patch series
+      placeholder: e.g. 50.2 + encoder series + clipboard series
+  - type: input
+    id: client
+    attributes:
+      label: RDP client and version
+      placeholder: e.g. mstsc on Windows 11, Windows App on macOS, FreeRDP 3.x
+  - type: input
+    id: resolution
+    attributes:
+      label: Resolution and monitors
+      placeholder: e.g. 2560x1440, one monitor
+  - type: checkboxes
+    id: features
+    attributes:
+      label: What you verified
+      options:
+        - label: /dev/dxg present
+        - label: OpenGL through D3D12 (GALLIUM_DRIVER=d3d12 glxinfo -B shows the AMD GPU)
+        - label: VA-API H.264 encode entrypoint available (vainfo)
+        - label: Hardware AVC420 over RDP
+        - label: Hardware AVC444v2 over RDP
+        - label: GPU-rendered GNOME desktop
+        - label: Clipboard text / images
+  - type: input
+    id: encoder
+    attributes:
+      label: Active encoder reported by gpupv-ctl status
+  - type: textarea
+    id: performance
+    attributes:
+      label: Performance observations
+      description: FPS, encoder CPU, bandwidth, latency, and how you measured them.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Problems, workarounds, logs (sanitised)
+      render: text

@@ -1,0 +1,106 @@
+From 6ddf1dcbf0ed7fef72cb9ea88c27d793de69475b Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 00:10:01 +0000
+Subject: [PATCH 05/16] rdp: Avoid AVC444 dual frames with the hardware helper
+
+The hardware encoder has one reference frame shared by main and auxiliary
+views. When views alternate, each picture is predicted from a picture of
+the other view type and costs about as much as an IDR frame (measured at
+1920x1088: 354 kB per main view after an auxiliary view vs. 31 kB after a
+main view, scrolling text). With a moving object over chroma-rich content
+(pix/testpage.html, 6 s of motion) the session sent 13.4 MB with dual
+frames and 1.8 MB without, with the same final picture quality.
+
+So with the helper, frames carry the main view only (the same downgrade
+grd already applies under load); the existing frame upgrade sends the
+auxiliary view 60 ms after the content stops changing.
+GRD_AVC_HW_DUAL_FRAMES=1 restores dual frames.
+---
+ src/grd-encode-session-x264.c | 18 ++++++++++++++++++
+ src/grd-encode-session-x264.h |  2 ++
+ src/grd-rdp-render-context.c  |  9 +++++++++
+ 3 files changed, 29 insertions(+)
+
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index e457517..5a6ae72 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -69,6 +69,7 @@
+ #define HW_HELPER_AVC420_ENV "GRD_AVC_HW_AVC420"
+ #define HW_HELPER_RECYCLE_FRAMES_ENV "GRD_AVC_HW_RECYCLE_FRAMES"
+ #define HW_HELPER_RECYCLE_FDS_ENV "GRD_AVC_HW_RECYCLE_FDS"
++#define HW_HELPER_DUAL_FRAMES_ENV "GRD_AVC_HW_DUAL_FRAMES"
+ #define HW_HELPER_FRAME_TIMEOUT_US (G_USEC_PER_SEC / 2)
+ /* Retry delays after failures: 10 s, 20 s, 40 s, 80 s, then give up */
+ #define HW_HELPER_RETRY_DELAY_US (10 * G_USEC_PER_SEC)
+@@ -1003,6 +1004,23 @@ grd_encode_session_x264_wants_avc420_only (void)
+          g_strcmp0 (g_getenv (HW_HELPER_AVC420_ENV), "1") == 0;
+ }
+ 
++/*
++ * The hardware encoder has a single reference frame, which main and
++ * auxiliary views share (one DPB). When views alternate, every picture is
++ * predicted from a picture of the other view type, which costs about as much
++ * as an IDR frame (measured: 354 kB instead of 31 kB per main view at
++ * 1920x1088, scrolling text). Therefore, with the hardware helper, frames
++ * carry the main view only; full chroma is restored by the frame upgrade
++ * (auxiliary view only), once the content stops changing.
++ * GRD_AVC_HW_DUAL_FRAMES=1 keeps the dual frames (upstream behaviour).
++ */
++gboolean
++grd_encode_session_x264_should_avoid_dual_frames (void)
++{
++  return grd_encode_session_x264_wants_hw_helper () &&
++         g_strcmp0 (g_getenv (HW_HELPER_DUAL_FRAMES_ENV), "1") != 0;
++}
++
+ gboolean
+ grd_encode_session_x264_wants_hw_helper (void)
+ {
+diff --git a/src/grd-encode-session-x264.h b/src/grd-encode-session-x264.h
+index b1ca1f9..dfdaf97 100644
+--- a/src/grd-encode-session-x264.h
++++ b/src/grd-encode-session-x264.h
+@@ -30,6 +30,8 @@ gboolean grd_encode_session_x264_wants_hw_helper (void);
+ 
+ gboolean grd_encode_session_x264_wants_avc420_only (void);
+ 
++gboolean grd_encode_session_x264_should_avoid_dual_frames (void);
++
+ GrdEncodeSessionX264 *grd_encode_session_x264_new (uint32_t   source_width,
+                                                    uint32_t   source_height,
+                                                    uint32_t   refresh_rate,
+diff --git a/src/grd-rdp-render-context.c b/src/grd-rdp-render-context.c
+index ef327fb..8775eae 100644
+--- a/src/grd-rdp-render-context.c
++++ b/src/grd-rdp-render-context.c
+@@ -70,6 +70,9 @@ struct _GrdRdpRenderContext
+ 
+   uint32_t *chroma_state_buffer;
+   uint32_t state_buffer_length;
++
++  /* See grd_encode_session_x264_should_avoid_dual_frames () */
++  gboolean always_avoid_dual_frames;
+ };
+ 
+ G_DEFINE_TYPE (GrdRdpRenderContext, grd_rdp_render_context, G_TYPE_OBJECT)
+@@ -119,6 +122,9 @@ grd_rdp_render_context_should_avoid_dual_frame (GrdRdpRenderContext *render_cont
+ 
+   g_assert (gfx_surface);
+ 
++  if (render_context->always_avoid_dual_frames)
++    return TRUE;
++
+   frame_controller = grd_rdp_gfx_surface_get_frame_controller (gfx_surface);
+   framerate_log = grd_rdp_gfx_frame_controller_get_framerate_log (frame_controller);
+ 
+@@ -591,6 +597,9 @@ try_create_x264_encode_session (GrdRdpRenderContext *render_context,
+   else
+     render_context->codec = GRD_RDP_CODEC_AVC420;
+ 
++  render_context->always_avoid_dual_frames =
++    have_avc444 && grd_encode_session_x264_should_avoid_dual_frames ();
++
+   g_debug ("[RDP] Created x264 encode session for surface with "
+            "size %ux%u", surface_width, surface_height);
+ }

@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 tuolaji996 and contributors
+# Part of hyperv-linux-amd-gpu-pv: https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv
+# Status: installed on the reference machine, NOT yet activated or validated by a reboot there.
+#
+# Removes the GPU desktop switch. Takes effect at the next desktop start (reboot).
+# Does not touch GPU-PV itself (dxgkrnl, vgem, /usr/lib/wsl) or remote desktop settings.
+#
+# Difference from the copy first installed on the reference machine: that copy also deleted
+# gnome-remote-desktop-headless.service.d/50-no-d3d12.conf. This version keeps it, because the
+# hardware-encoding deployment (deploy/, gpupv-ctl) relies on it and it is harmless without the switch.
+# Pass --all to remove it as well.
+rm -f  "$HOME/.config/systemd/user/org.gnome.Shell@.service.d/50-gpupv.conf"
+rmdir  "$HOME/.config/systemd/user/org.gnome.Shell@.service.d" 2>/dev/null
+if [ "${1:-}" = "--all" ]; then
+  rm -f "$HOME/.config/systemd/user/gnome-remote-desktop-headless.service.d/50-no-d3d12.conf"
+  rmdir "$HOME/.config/systemd/user/gnome-remote-desktop-headless.service.d" 2>/dev/null
+fi
+rm -f  "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gpupv-shell.env"
+systemctl --user daemon-reload
+echo "GPU desktop switch removed. Reboot to return to CPU rendering."
+echo "(Quicker alternative that keeps the files: touch ~/.config/gpupv/disabled, then reboot.)"

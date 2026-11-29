@@ -1,0 +1,9 @@
+encoder,res,enc_cpu_cores,fps_avg,fps_low1,enc_lat_med_ms,enc_lat_p99_ms,mbps,text_cb_db,text_cr_db,series,source
+rfx,1080p,1.395,50.45,23.81,n/a,n/a,81.469,41.7,42.0,A,"Part A runs A_rfx_1080_r1-3; chroma from B_pix_rfx_1080 (coloured text, last shot)"
+x264,1080p,1.338,51.00,20.48,5.93,15.90,7.313,35.1,35.5,A,"Part A runs A_x264_1080_r1-3; chroma from B_pix_x264_1080 (coloured text, last shot)"
+hw420,1080p,0.407,50.72,31.59,13.58,21.58,3.744,22.8,23.7,A,"Part A runs A_hw420_1080_r1-3; chroma from B_pix_hw420_1080 (coloured text, last shot)"
+hw444v2,1080p,0.547,47.58,25.77,14.18,26.47,3.433,35.1,35.4,A (fps_avg/fps_low1 from A2 follow-up),"Part A runs A_hw444_1080_r1-3; FPS from follow-up runs A2_hw444_1080_r1-3 (Part A FPS mean was 43.9/21.2); chroma from B_pix_hw444_1080 (coloured text, last shot)"
+rfx,1440p,1.384,27.32,14.11,n/a,n/a,71.294,41.4,41.7,A,"Part A runs A_rfx_1440_r1-3; chroma from B_pix_rfx_1440 (coloured text, last shot)"
+x264,1440p,1.328,25.83,10.89,10.28,29.25,9.323,34.8,35.4,A,"Part A runs A_x264_1440_r1-3; chroma from B_pix_x264_1440 (coloured text, last shot)"
+hw420,1440p,0.405,28.38,16.95,22.45,33.08,4.636,22.3,23.0,A,"Part A runs A_hw420_1440_r1-3; chroma from B_pix_hw420_1440 (coloured text, last shot)"
+hw444v2,1440p,0.635,28.87,18.00,22.27,33.98,4.696,34.6,34.9,A,"Part A runs A_hw444_1440_r1-3; chroma from B_pix_hw444_1440 (coloured text, last shot)"

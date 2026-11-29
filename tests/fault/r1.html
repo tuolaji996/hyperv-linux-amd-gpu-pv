@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>r1</title>
+<style>body{margin:0;background:#f4f1ea;font:16px sans-serif;color:#223}
+.t{position:absolute;left:60px;top:60px;width:900px}
+.t p{margin:6px 0}.r{color:#c0182a}.g{color:#16803a}.b{color:#1f4fbf}
+#sq{position:absolute;left:1200px;top:300px;width:48px;height:48px}
+#ct{z-index:5;position:absolute;left:1203px;top:301px;font:bold 15px sans-serif;color:#e01030;background:#1838c8;padding:3px 7px}
+#clk{position:absolute;left:1200px;top:300px;font:bold 28px monospace;color:#0a7d4f;background:#fde7f0;padding:4px 10px}</style></head>
+<body><div class="t">
+<p class="r">Static coloured text: red line, the quick brown fox jumps over the lazy dog 0123456789</p>
+<p class="g">Static coloured text: green line, the quick brown fox jumps over the lazy dog 0123456789</p>
+<p class="b">Static coloured text: blue line, the quick brown fox jumps over the lazy dog 0123456789</p>
+<p>Static plain text, only luma. Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p></div>
+<iframe id="bg" style="display:none;position:absolute;left:0;top:0;width:100%;height:100%;border:0"></iframe>
+<div id="sq"></div><div id="clk" style="display:none"></div><div id="ct" style="display:none"></div>
+<script>
+// r1.html?hz=10&mode=color|grey|clock|ctext  (ctext: red-on-blue counter text, i.e. chroma detail, not MB aligned) : one small updating element on an otherwise static page
+const q = new URLSearchParams(location.search), hz = +(q.get('hz') || 10), mode = q.get('mode') || 'color';
+const sq = document.getElementById('sq'), clk = document.getElementById('clk');
+const cols = mode === 'grey' ? ['#202020', '#909090', '#d0d0d0', '#555555'] : ['#e0201c', '#1c9e3a', '#2050e0', '#f0c010'];
+let i = 0;
+const ct = document.getElementById('ct'); let n = 0;
+// bg=1: the static pix/testpage.html (text, coloured swatches, 1-px patterns) as background = a busy desktop
+if (q.get('bg')) { const f = document.getElementById('bg'); f.src = '../pix/testpage.html'; f.style.display = 'block'; document.querySelector('.t').style.display = 'none'; }
+if (mode === 'clock') { sq.style.display = 'none'; clk.style.display = 'block'; }
+if (mode === 'ctext') { sq.style.display = 'none'; ct.style.display = 'block'; }
+function tick() {
+  if (mode === 'ctext') { ct.textContent = 'progress ' + String(n++ % 1000).padStart(3, '0') + ' %'; return; }
+  if (mode === 'clock') clk.textContent = new Date().toLocaleTimeString('en-GB');
+  else sq.style.background = cols[i++ % cols.length];
+}
+tick(); setInterval(tick, 1000 / hz);
+</script></body></html>

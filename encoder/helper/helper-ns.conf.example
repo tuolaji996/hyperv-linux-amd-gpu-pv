@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copy to helper-ns.conf (next to helper-bwrap.sh / helper-ns.sh) or point HELPER_NS_CONF at it.
+# Both values are machine specific and must be discovered on your own guest; they are NOT defaults.
+#   AMD_SO_DIR        directory holding BOTH amdxc64.so and your locally sourced libamdenc64.so (neither is
+#                     shipped by this project). The helper wrappers mount it OVER DRIVER_STORE_DIR, which hides
+#                     everything else there: without amdxc64.so in it every session falls back to x264, so
+#                     the wrappers, install.sh and `gpupv-ctl` refuse a directory that lacks either file.
+#                     It may also be DRIVER_STORE_DIR itself (libamdenc64.so copied there); then no mount is made.
+#   DRIVER_STORE_DIR  the D3D12 user-mode driver's driver-store directory under /usr/lib/wsl/drivers/
+#                     (the <package>.inf_amd64_<hash>/<subdir> that contains amdxc64.so)
+AMD_SO_DIR=/path/to/amd-driver-so
+DRIVER_STORE_DIR=/usr/lib/wsl/drivers/<amd-package>.inf_amd64_<hash>/<subdir>

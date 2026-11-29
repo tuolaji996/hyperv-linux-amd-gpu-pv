@@ -1,0 +1,55 @@
+From aedda5b3554641f0879f673a7ef5192b320fca13 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 05:17:29 +0000
+Subject: [PATCH 08/10] clipboard-rdp: Wait longer for the content of client
+ formats
+
+The client gets 4 s to answer a FormatDataRequest, but that answer
+contains the whole content and must travel over the network: a 1080p
+CF_DIB is 8 MB, a 4K one 33 MB, 10 MB of text 20 MB of UTF-16. Over
+links below about 70 Mbit/s these regularly exceeded 4 s, the request
+was aborted and the paste came back empty, even though the data was on
+its way. As Mutter's clipboard manager fetches every new clipboard right
+away, this also hit copies nobody pasted, and aborted all queued requests
+for that mime type.
+
+Use a separate 14 s timeout for format data, just below the 15 s after
+which Mutter cancels unanswered SelectionTransfer requests anyway. The
+4 s timeout for the format list response stays.
+
+Trade-off: requests are sent one at a time, so a client that never
+answers now blocks the request queue for 14 s per request instead of
+4 s. Requests queued behind it may outlive Mutter's 15 s timer; their
+later SelectionWrite then fails with a warning.
+---
+ src/grd-clipboard-rdp.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index 33c63df..5bfb9e5 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -30,6 +30,13 @@
+ 
+ #define CLIPRDR_FILEDESCRIPTOR_SIZE (4 + 32 + 4 + 16 + 8 + 4 + 4 + 520)
+ #define MAX_WAIT_TIME_MS 4000
++/**
++ * Time to wait for the content of a format. This includes the transfer of the
++ * data over the network (e.g. 33 MB for a 4K CF_DIB), so it has to be larger
++ * than the wait time for the small protocol responses, but stay below the
++ * 15 s after which Mutter cancels unanswered SelectionTransfer requests.
++ */
++#define MAX_FORMAT_DATA_WAIT_TIME_MS 14000
+ /*
+  * Applications may change the clipboard several times in a row for one copy
+  * operation, e.g. Files first offers the text and then the files. Only send
+@@ -757,7 +764,8 @@ send_mime_type_content_request (GrdClipboardRdp  *clipboard_rdp,
+   g_mutex_unlock (&clipboard_rdp->client_request_mutex);
+ 
+   clipboard_rdp->client_request_abort_id =
+-    g_timeout_add (MAX_WAIT_TIME_MS, abort_current_client_request, clipboard_rdp);
++    g_timeout_add (MAX_FORMAT_DATA_WAIT_TIME_MS, abort_current_client_request,
++                   clipboard_rdp);
+ 
+   return TRUE;
+ }

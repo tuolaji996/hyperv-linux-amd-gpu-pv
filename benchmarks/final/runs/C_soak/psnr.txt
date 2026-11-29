@@ -1,0 +1,36 @@
+-- shot 0 at START+560s
+same size
+alignment: best offset (0, 0) (Y PSNR 39.3 dB, next best 17.5 dB)
+whole screen               PSNR  Y= 39.4  Cb= 37.5  Cr= 37.7 dB   chroma_off_by>16:   1.65%   max_chroma_err=75
+coloured text swatches     PSNR  Y= 36.8  Cb= 34.9  Cr= 35.1 dB   chroma_off_by>16:   2.84%   max_chroma_err=75
+gradients                  PSNR  Y= 32.7  Cb= 40.0  Cr= 40.2 dB   chroma_off_by>16:   1.05%   max_chroma_err=42
+1-px chroma patterns       PSNR  Y= 41.4  Cb= 41.1  Cr= 39.7 dB   chroma_off_by>16:   0.19%   max_chroma_err=52
+terminal text              PSNR  Y= 39.8  Cb= 35.4  Cr= 35.9 dB   chroma_off_by>16:   2.71%   max_chroma_err=69
+code (syntax colours)      PSNR  Y= 40.8  Cb= 37.7  Cr= 37.4 dB   chroma_off_by>16:   1.71%   max_chroma_err=63
+-- shot 1 at START+1160s
+same size
+alignment: best offset (0, 0) (Y PSNR 40.9 dB, next best 17.5 dB)
+whole screen               PSNR  Y= 40.8  Cb= 37.6  Cr= 37.9 dB   chroma_off_by>16:   1.60%   max_chroma_err=85
+coloured text swatches     PSNR  Y= 38.5  Cb= 35.0  Cr= 35.3 dB   chroma_off_by>16:   2.66%   max_chroma_err=85
+gradients                  PSNR  Y= 34.5  Cb= 39.8  Cr= 40.1 dB   chroma_off_by>16:   1.11%   max_chroma_err=50
+1-px chroma patterns       PSNR  Y= 42.5  Cb= 39.7  Cr= 39.7 dB   chroma_off_by>16:   0.28%   max_chroma_err=49
+terminal text              PSNR  Y= 41.7  Cb= 35.7  Cr= 36.3 dB   chroma_off_by>16:   2.55%   max_chroma_err=69
+code (syntax colours)      PSNR  Y= 40.9  Cb= 37.7  Cr= 37.4 dB   chroma_off_by>16:   1.70%   max_chroma_err=58
+-- shot 2 at START+1760s
+same size
+alignment: best offset (0, 0) (Y PSNR 39.3 dB, next best 17.5 dB)
+whole screen               PSNR  Y= 39.4  Cb= 37.4  Cr= 37.6 dB   chroma_off_by>16:   1.67%   max_chroma_err=87
+coloured text swatches     PSNR  Y= 36.7  Cb= 34.4  Cr= 34.9 dB   chroma_off_by>16:   3.06%   max_chroma_err=87
+gradients                  PSNR  Y= 32.8  Cb= 39.8  Cr= 39.8 dB   chroma_off_by>16:   1.12%   max_chroma_err=39
+1-px chroma patterns       PSNR  Y= 41.4  Cb= 41.1  Cr= 39.6 dB   chroma_off_by>16:   0.16%   max_chroma_err=51
+terminal text              PSNR  Y= 39.8  Cb= 35.3  Cr= 35.8 dB   chroma_off_by>16:   2.70%   max_chroma_err=66
+code (syntax colours)      PSNR  Y= 40.8  Cb= 37.6  Cr= 37.4 dB   chroma_off_by>16:   1.71%   max_chroma_err=64
+-- shot 3 at START+1830s
+same size
+alignment: best offset (0, 0) (Y PSNR 38.9 dB, next best 17.6 dB)
+whole screen               PSNR  Y= 38.9  Cb= 37.5  Cr= 37.7 dB   chroma_off_by>16:   1.65%   max_chroma_err=81
+coloured text swatches     PSNR  Y= 36.8  Cb= 34.9  Cr= 35.1 dB   chroma_off_by>16:   2.86%   max_chroma_err=75
+gradients                  PSNR  Y= 32.5  Cb= 39.9  Cr= 40.0 dB   chroma_off_by>16:   1.13%   max_chroma_err=43
+1-px chroma patterns       PSNR  Y= 41.4  Cb= 41.3  Cr= 39.7 dB   chroma_off_by>16:   0.14%   max_chroma_err=51
+terminal text              PSNR  Y= 39.8  Cb= 35.4  Cr= 35.9 dB   chroma_off_by>16:   2.70%   max_chroma_err=66
+code (syntax colours)      PSNR  Y= 40.8  Cb= 37.7  Cr= 37.4 dB   chroma_off_by>16:   1.72%   max_chroma_err=81

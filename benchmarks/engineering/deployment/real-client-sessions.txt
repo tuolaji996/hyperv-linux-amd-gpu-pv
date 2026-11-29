@@ -1,0 +1,69 @@
+# Real RDP client sessions on the production service at 2560x1440 during the live validation
+# (journalctl --user -u gnome-remote-desktop-headless.service, 2026-11-29), sanitised: UTC timestamps,
+# host name replaced by <host>, daemon pids by D1..DN (a new daemon after every mode switch), helper pids by
+# H1..H4, FreeRDP time/thread prefixes removed. The journal records no client address or user name in these
+# lines; the client was a Windows RDP client according to the host owner (the journal does not record the
+# client OS). Only session-related lines are kept (server start/stop, client capabilities, helper start/
+# failure, session-close statistics, disconnects).
+#
+# Reading guide:
+# - "transport_accept_nla: client authentication failure" + "Network or intentional disconnect" right after a
+#   server start is gpupv-ctl's unauthenticated health-check probe (it never sends credentials), not a client.
+# - Sessions with H1, H2, H3: hardware AVC444v2 (reference scheme 2) for the whole session. Close statistics:
+#   1075 / 125 / 1269 hardware pictures, 7 / 9 / 8 x264 pictures (encoded while a new helper starts), 0 init
+#   failures, 0 timeouts. H1's "1 other failures" / "connection lost" at 08:15:56Z coincides with the service
+#   being stopped for the switch to avc420 (history-excerpt.txt: avc420 START at 08:15:56Z).
+# - H4 (08:22:46Z) is the session that was open at the time of the extraction; it has no close line.
+#
+2026-11-29T08:15:25Z <host> daemon[D1]: RDP server stopped
+2026-11-29T08:15:25Z <host> daemon[D2]: RDP server started
+2026-11-29T08:15:31Z <host> daemon[D2]: [RDP.AUDIO_PLAYBACK] Client Formats: [AAC: true, Opus: false, PCM: true]
+2026-11-29T08:15:31Z <host> daemon[D2]: [RDP.RDPGFX] CapsAdvertise: Accepting capability set with version RDPGFX_CAPVERSION_106, Client cap flags: H264 (AVC444): true, H264 (AVC420): true
+2026-11-29T08:15:32Z <host> daemon[D2]: [RDP] Hardware AVC helper started (pid H1, 2560x1440, 2 pictures per frame, reference scheme 2: per-view references, long-term auxiliary view), switch 296.4 ms after spawn
+2026-11-29T08:15:36Z <host> daemon[D2]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:15:36Z <host> daemon[D2]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:15:56Z <host> daemon[D2]: [RDP] Hardware AVC helper (pid H1) failed during encoding after 1075 pictures (connection lost, main view), failure 1/5. Next helper in 10 s
+2026-11-29T08:15:56Z <host> daemon[D2]: [RDP] AVC encode session closed (AVC444v2, reference scheme 2): 1075 hardware pictures (49 aux, 2495 kB), 7 x264 pictures, 1 helper starts, 0 recycles, 0 init failures, 0 timeouts, 1 other failures, max 873 open fds in a helper, hardware latency median 18.85 ms, p99 28.50 ms
+2026-11-29T08:15:57Z <host> daemon[D2]: RDP server stopped
+2026-11-29T08:15:57Z <host> daemon[D3]: RDP server started
+2026-11-29T08:16:08Z <host> daemon[D3]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:16:08Z <host> daemon[D3]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:16:08Z <host> daemon[D3]: RDP server stopped
+2026-11-29T08:16:08Z <host> daemon[D4]: RDP server started
+2026-11-29T08:16:19Z <host> daemon[D4]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:16:19Z <host> daemon[D4]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:16:20Z <host> daemon[D4]: RDP server stopped
+2026-11-29T08:16:20Z <host> daemon[D5]: RDP server started
+2026-11-29T08:16:22Z <host> daemon[D5]: RDP server stopped
+2026-11-29T08:16:22Z <host> daemon[D6]: RDP server started
+2026-11-29T08:16:33Z <host> daemon[D6]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:16:33Z <host> daemon[D6]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:16:34Z <host> daemon[D6]: RDP server stopped
+2026-11-29T08:16:34Z <host> daemon[D7]: RDP server started
+2026-11-29T08:16:45Z <host> daemon[D7]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:16:45Z <host> daemon[D7]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:16:57Z <host> daemon[D7]: RDP server stopped
+2026-11-29T08:16:57Z <host> daemon[D8]: RDP server started
+2026-11-29T08:17:03Z <host> daemon[D8]: [RDP.AUDIO_PLAYBACK] Client Formats: [AAC: true, Opus: false, PCM: true]
+2026-11-29T08:17:03Z <host> daemon[D8]: [RDP.RDPGFX] CapsAdvertise: Accepting capability set with version RDPGFX_CAPVERSION_106, Client cap flags: H264 (AVC444): true, H264 (AVC420): true
+2026-11-29T08:17:04Z <host> daemon[D8]: [RDP] Hardware AVC helper started (pid H2, 2560x1440, 2 pictures per frame, reference scheme 2: per-view references, long-term auxiliary view), switch 340.5 ms after spawn
+2026-11-29T08:17:08Z <host> daemon[D8]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:17:08Z <host> daemon[D8]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:17:09Z <host> daemon[D8]: [RDP] AVC encode session closed (AVC444v2, reference scheme 2): 125 hardware pictures (22 aux, 701 kB), 9 x264 pictures, 1 helper starts, 0 recycles, 0 init failures, 0 timeouts, 0 other failures, max 16 open fds in a helper, hardware latency median 18.00 ms, p99 29.95 ms
+2026-11-29T08:17:09Z <host> daemon[D8]: RDP server stopped
+2026-11-29T08:17:22Z <host> daemon[D9]: RDP server started
+2026-11-29T08:17:31Z <host> daemon[D9]: RDP server stopped
+2026-11-29T08:17:32Z <host> daemon[D10]: RDP server started
+2026-11-29T08:17:42Z <host> daemon[D10]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:17:42Z <host> daemon[D10]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:20:25Z <host> daemon[D10]: [RDP.AUDIO_PLAYBACK] Client Formats: [AAC: true, Opus: false, PCM: true]
+2026-11-29T08:20:25Z <host> daemon[D10]: [RDP.RDPGFX] CapsAdvertise: Accepting capability set with version RDPGFX_CAPVERSION_106, Client cap flags: H264 (AVC444): true, H264 (AVC420): true
+2026-11-29T08:20:25Z <host> daemon[D10]: [RDP] Hardware AVC helper started (pid H3, 2560x1440, 2 pictures per frame, reference scheme 2: per-view references, long-term auxiliary view), switch 336.8 ms after spawn
+2026-11-29T08:22:10Z <host> daemon[D10]: [RDP] AVC encode session closed (AVC444v2, reference scheme 2): 1269 hardware pictures (132 aux, 7531 kB), 8 x264 pictures, 1 helper starts, 0 recycles, 0 init failures, 0 timeouts, 0 other failures, max 1130 open fds in a helper, hardware latency median 18.15 ms, p99 35.80 ms
+2026-11-29T08:22:10Z <host> daemon[D10]: RDP server stopped
+2026-11-29T08:22:10Z <host> daemon[D11]: RDP server started
+2026-11-29T08:22:21Z <host> daemon[D11]: [ERROR][com.freerdp.core.transport] - [transport_accept_nla]: client authentication failure
+2026-11-29T08:22:21Z <host> daemon[D11]: [RDP] Network or intentional disconnect, stopping session
+2026-11-29T08:22:45Z <host> daemon[D11]: [RDP.AUDIO_PLAYBACK] Client Formats: [AAC: true, Opus: false, PCM: true]
+2026-11-29T08:22:45Z <host> daemon[D11]: [RDP.RDPGFX] CapsAdvertise: Accepting capability set with version RDPGFX_CAPVERSION_106, Client cap flags: H264 (AVC444): true, H264 (AVC420): true
+2026-11-29T08:22:46Z <host> daemon[D11]: [RDP] Hardware AVC helper started (pid H4, 2560x1440, 2 pictures per frame, reference scheme 2: per-view references, long-term auxiliary view), switch 312.9 ms after spawn

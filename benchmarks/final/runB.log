@@ -1,0 +1,14 @@
+02:56:23 B_pix_x264_1080  whole screen PSNR Y= 41.5 Cb= 37.9 Cr= 38.1 dB chroma_off_by>16: 1.59% max_chroma_err=92| coloured text swatches PSNR Y= 40.1 Cb= 35.1 Cr= 35.5 dB chroma_off_by>16: 2.77% max_chroma_err=92| 1-px chroma patterns PSNR Y= 42.2 Cb= 41.0 Cr= 39.5 dB chroma_off_by>16: 0.16% max_chroma_err=55|
+   live: active active  testprocs: 0/0
+02:57:09 B_pix_hw420_1080  whole screen PSNR Y= 34.1 Cb= 22.8 Cr= 21.7 dB chroma_off_by>16: 11.99% max_chroma_err=152| coloured text swatches PSNR Y= 32.8 Cb= 22.8 Cr= 23.7 dB chroma_off_by>16: 19.38% max_chroma_err=152| 1-px chroma patterns PSNR Y= 23.2 Cb= 11.0 Cr= 9.6 dB chroma_off_by>16: 84.03% max_chroma_err=132|
+   live: active active  testprocs: 0/0
+02:59:25 B_pix_hw444_1080  whole screen PSNR Y= 41.2 Cb= 37.7 Cr= 37.9 dB chroma_off_by>16: 1.58% max_chroma_err=81| coloured text swatches PSNR Y= 39.5 Cb= 35.1 Cr= 35.4 dB chroma_off_by>16: 2.66% max_chroma_err=64| 1-px chroma patterns PSNR Y= 41.9 Cb= 41.4 Cr= 39.6 dB chroma_off_by>16: 0.12% max_chroma_err=55|
+   live: active active  testprocs: 0/0
+03:01:41 B_pix_rfx_1440  whole screen PSNR Y= 44.6 Cb= 45.7 Cr= 45.8 dB chroma_off_by>16: 0.00% max_chroma_err=19| coloured text swatches PSNR Y= 41.2 Cb= 41.4 Cr= 41.7 dB chroma_off_by>16: 0.01% max_chroma_err=19| 1-px chroma patterns PSNR Y= 47.3 Cb= 46.8 Cr= 45.2 dB chroma_off_by>16: 0.00% max_chroma_err=12|
+   live: active active  testprocs: 0/0
+03:03:57 B_pix_x264_1440  whole screen PSNR Y= 43.4 Cb= 39.4 Cr= 39.7 dB chroma_off_by>16: 1.14% max_chroma_err=77| coloured text swatches PSNR Y= 40.0 Cb= 34.8 Cr= 35.4 dB chroma_off_by>16: 2.93% max_chroma_err=68| 1-px chroma patterns PSNR Y= 42.6 Cb= 37.7 Cr= 38.4 dB chroma_off_by>16: 0.83% max_chroma_err=77|
+   live: active active  testprocs: 0/0
+03:06:13 B_pix_hw420_1440  whole screen PSNR Y= 36.4 Cb= 25.1 Cr= 24.1 dB chroma_off_by>16: 7.90% max_chroma_err=153| coloured text swatches PSNR Y= 32.4 Cb= 22.3 Cr= 23.0 dB chroma_off_by>16: 22.38% max_chroma_err=153| 1-px chroma patterns PSNR Y= 23.2 Cb= 11.0 Cr= 9.7 dB chroma_off_by>16: 84.67% max_chroma_err=133|
+   live: active active  testprocs: 0/0
+03:08:29 B_pix_hw444_1440  whole screen PSNR Y= 42.9 Cb= 39.0 Cr= 39.3 dB chroma_off_by>16: 1.17% max_chroma_err=76| coloured text swatches PSNR Y= 39.2 Cb= 34.6 Cr= 34.9 dB chroma_off_by>16: 2.96% max_chroma_err=68| 1-px chroma patterns PSNR Y= 39.9 Cb= 38.5 Cr= 38.8 dB chroma_off_by>16: 0.63% max_chroma_err=76|
+   live: active active  testprocs: 0/0

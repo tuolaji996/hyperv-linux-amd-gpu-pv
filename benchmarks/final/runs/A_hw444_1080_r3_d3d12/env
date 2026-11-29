@@ -1,0 +1,4 @@
+DUR=50
+SERVER_G=GALLIUM_DRIVER=d3d12
+RES=1920x1080
+label=unconfined

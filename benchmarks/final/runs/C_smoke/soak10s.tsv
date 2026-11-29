@@ -1,0 +1,8 @@
+t_s	phase	cpu_daemon	cpu_helper	cpu_bwrap	cpu_shell	cpu_chrome	cpu_client	rss_daemon	rss_helper	fds_daemon	fds_helper	thr_daemon	thr_helper	n_helpers	nsock	frames	auxcarry_inferred	maxgap_ms	mbit_sock	mbit_payload	cum_fail	cum_retire	cum_helper_start	cum_warn	load1
+4	final	0.002	0.002	0.0	0.017	0.075	0.014	253	135	73	30	30	6	1	1	1	1	5965	0.547	0.529	0	0	1	2	10.94
+14	final	0.001	0.0	0.0	0.005	0.001	0.0	253	135	73	30	30	6	1	1	0	0	10001	0.001	0.0	0	0	1	2	9.79
+24	final	0.0	0.0	0.0	0.002	0.084	-0.001	253	135	73	30	30	6	1	1	0	0	9998	0.001	0.0	0	0	1	2	8.43
+34	final	0.002	0.0	0.0	0.011	0.0	0.0	253	135	73	30	30	6	1	1	0	0	10000	0.001	0.0	0	0	1	2	7.62
+44	final	0.0	0.0	0.0	0.001	0.002	0.0	253	135	73	30	30	6	1	1	0	0	10000	0.001	0.0	0	0	1	2	6.52
+54	final	0.0	0.0	0.0	0.001	0.032	0.001	253	135	73	30	30	6	1	1	0	0	9998	0.001	0.0	0	0	1	2	5.67
+64	post	-0.034	-0.014	0.0	0.009	-0.28	-0.104							0	0	0	0	10025	-0.963	0.0	0	0	1	2	5.35

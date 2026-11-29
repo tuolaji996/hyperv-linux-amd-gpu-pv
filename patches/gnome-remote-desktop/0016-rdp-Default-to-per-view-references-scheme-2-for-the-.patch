@@ -1,0 +1,48 @@
+From 6f7b4786870499042b75065f802dde521b32a07f Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 04:33:46 +0000
+Subject: [PATCH 16/16] rdp: Default to per-view references (scheme 2) for the
+ hardware helper
+
+Measurements on an AMD GPU-PV guest decide it: with a single reference
+a small coloured update on a busy desktop costs a view switch of about
+an IDR picture (10 Hz counter: 5.6 Mbit/s with the auxiliary view
+limit, 24.7 without; 1 Hz: 5.3 Mbit/s), with scheme 2 0.14 / 0.01
+Mbit/s at the same settled picture quality; continuous motion 1.56 vs
+6.55 Mbit/s. The measurements are in
+benchmarks/engineering/ltr-reference-schemes/T4.md of the
+hyperv-linux-amd-gpu-pv repository.
+Scheme 2 keeps main pictures plain (default list, sliding window) and is
+checked per picture by the helper's slice-header self-check.
+Scheme 2 becomes the default, and the deployment tooling of
+hyperv-linux-amd-gpu-pv (gpupv-ctl) always uses it. GRD_AVC_HW_REF_SCHEME
+still selects the other schemes; they remain engineering options for
+comparisons.
+---
+ src/grd-encode-session-x264.c | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index c62558c..4e46aea 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -78,10 +78,16 @@
+ #define HW_HELPER_DUAL_FRAME_INTERVAL_ENV "GRD_AVC_HW_DUAL_FRAME_INTERVAL_MS"
+ #define HW_HELPER_REF_SCHEME_ENV "GRD_AVC_HW_REF_SCHEME"
+ /*
+- * Single reference: the scheme of gnome-remote-desktop's own VA-API encoder.
+- * The per-view schemes are only validated with FFmpeg's decoder so far.
++ * Per-view references with a long-term auxiliary view: main pictures are
++ * plain P pictures, only auxiliary pictures carry a list modification
++ * (idc 2) and long-term marking (MMCO 4/6). With a single reference (scheme
++ * 0, the scheme of gnome-remote-desktop's own VA-API encoder) every view
++ * switch costs about an IDR picture: a 10 Hz coloured counter on a busy
++ * desktop costs 5.6 Mbit/s instead of 0.14 (results/next/T4.md). Validated
++ * with FFmpeg and a decoder-model checker; Microsoft clients are not tested
++ * yet. GRD_AVC_HW_REF_SCHEME=0 restores the single reference.
+  */
+-#define HW_HELPER_DEFAULT_REF_SCHEME GRD_AVC_HW_REF_SCHEME_SINGLE
++#define HW_HELPER_DEFAULT_REF_SCHEME GRD_AVC_HW_REF_SCHEME_AUX_LONG_TERM
+ #define HW_HELPER_DEFAULT_DUAL_FRAME_INTERVAL_MS 1000
+ /* Deadline for one picture (main or auxiliary view) */
+ #define HW_HELPER_PICTURE_TIMEOUT_US (G_USEC_PER_SEC / 2)

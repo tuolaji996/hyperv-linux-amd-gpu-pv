@@ -1,0 +1,48 @@
+# Checks that both patch series still apply to the pinned upstream gnome-remote-desktop
+# tag with `git am` and produce exactly the tree recorded in patches/*/BASE.
+# This does not build or run gnome-remote-desktop and does not test any GPU path.
+name: patch series
+
+on:
+  push:
+    paths: ['patches/**', '.github/workflows/patches.yml']
+  pull_request:
+    paths: ['patches/**', '.github/workflows/patches.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone gnome-remote-desktop at the pinned tag
+        run: |
+          set -eu
+          tag=$(sed -n 's/^tag: *//p' patches/gnome-remote-desktop/BASE)
+          commit=$(sed -n 's/^commit: *\([0-9a-f]\{40\}\).*/\1/p' patches/gnome-remote-desktop/BASE)
+          git clone --quiet --depth 1 --branch "$tag" \
+            https://gitlab.gnome.org/GNOME/gnome-remote-desktop.git "$RUNNER_TEMP/grd"
+          actual=$(git -C "$RUNNER_TEMP/grd" rev-parse HEAD)
+          echo "tag $tag -> $actual (expected $commit)"
+          [ "$actual" = "$commit" ]
+      - name: Apply series and compare result trees
+        run: |
+          set -eu
+          repo=$PWD
+          cd "$RUNNER_TEMP/grd"
+          apply() {
+            while read -r p; do
+              case "$p" in ''|'#'*) continue ;; esac
+              git -c user.name=ci -c user.email=ci@invalid.example \
+                am --quiet --keep-cr --committer-date-is-author-date "$repo/patches/$1/$p"
+            done < "$repo/patches/$1/series"
+            tree=$(git rev-parse 'HEAD^{tree}')
+            want=$(sed -n 's/^result tree after [0-9]*: *\([0-9a-f]\{40\}\).*/\1/p' "$repo/patches/$1/BASE")
+            echo "$1: tree $tree (expected $want)"
+            [ -n "$want" ] && [ "$tree" = "$want" ]
+          }
+          apply gnome-remote-desktop
+          apply clipboard

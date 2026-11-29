@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="450" viewBox="0 0 860 450" role="img" aria-labelledby="t d" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+<title id="t">Network bandwidth (log scale, lower is better)</title><desc id="d">Server TCP socket Mbit/s incl. TLS/RDP framing, mean of 3 runs, same workload for every encoder.</desc>
+<rect x="0" y="0" width="860" height="450" fill="#ffffff" rx="6"/>
+<text x="78.0" y="28.0" font-size="17" text-anchor="start" font-weight="bold" fill="#222222">Network bandwidth (log scale, lower is better)</text>
+<text x="78.0" y="50.0" font-size="12" text-anchor="start" font-weight="normal" fill="#555555">Server TCP socket Mbit/s incl. TLS/RDP framing, mean of 3 runs, same workload for every encoder.</text>
+<line x1="78.0" y1="338.0" x2="840.0" y2="338.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="342.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">1</text>
+<line x1="78.0" y1="304.0" x2="840.0" y2="304.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="308.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">2</text>
+<line x1="78.0" y1="259.0" x2="840.0" y2="259.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="263.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">5</text>
+<line x1="78.0" y1="225.0" x2="840.0" y2="225.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="229.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">10</text>
+<line x1="78.0" y1="191.0" x2="840.0" y2="191.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="195.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">20</text>
+<line x1="78.0" y1="146.0" x2="840.0" y2="146.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="150.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">50</text>
+<line x1="78.0" y1="112.0" x2="840.0" y2="112.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="116.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">100</text>
+<line x1="78.0" y1="78.0" x2="840.0" y2="78.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="70.0" y="82.0" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">200</text>
+<line x1="78.0" y1="338.0" x2="840.0" y2="338.0" stroke="#888888" stroke-width="1"/>
+<text x="18.0" y="208.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333333" transform="rotate(-90 18.0 208.0)">Mbit/s (log scale)</text>
+<text x="268.5" y="360.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">1080p</text>
+<rect x="178.5" y="122.1" width="42.0" height="215.9" fill="#8a8a8a"/>
+<text x="199.5" y="117.1" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">81.5</text>
+<rect x="224.5" y="240.4" width="42.0" height="97.6" fill="#3b75af"/>
+<text x="245.5" y="235.4" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">7.3</text>
+<rect x="270.5" y="273.2" width="42.0" height="64.8" fill="#e1812c"/>
+<text x="291.5" y="268.2" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">3.7</text>
+<rect x="316.5" y="277.5" width="42.0" height="60.5" fill="#3a923a"/>
+<text x="337.5" y="272.5" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">3.4</text>
+<text x="649.5" y="360.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">1440p</text>
+<rect x="559.5" y="128.6" width="42.0" height="209.4" fill="#8a8a8a"/>
+<text x="580.5" y="123.6" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">71.3</text>
+<rect x="605.5" y="228.4" width="42.0" height="109.6" fill="#3b75af"/>
+<text x="626.5" y="223.4" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">9.3</text>
+<rect x="651.5" y="262.7" width="42.0" height="75.3" fill="#e1812c"/>
+<text x="672.5" y="257.7" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">4.6</text>
+<rect x="697.5" y="262.1" width="42.0" height="75.9" fill="#3a923a"/>
+<text x="718.5" y="257.1" font-size="11" text-anchor="middle" font-weight="normal" fill="#222222">4.7</text>
+<rect x="78.0" y="390.0" width="12.0" height="12.0" fill="#8a8a8a"/>
+<text x="95.0" y="400.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">RFX Progressive (stock, CPU)</text>
+<rect x="338.0" y="390.0" width="12.0" height="12.0" fill="#3b75af"/>
+<text x="355.0" y="400.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">x264 AVC444v2 (CPU)</text>
+<rect x="78.0" y="408.0" width="12.0" height="12.0" fill="#e1812c"/>
+<text x="95.0" y="418.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">Hardware AVC420 (AMD)</text>
+<rect x="338.0" y="408.0" width="12.0" height="12.0" fill="#3a923a"/>
+<text x="355.0" y="418.0" font-size="11" text-anchor="start" font-weight="normal" fill="#333333">Hardware AVC444v2 (AMD)</text>
+<text x="78.0" y="436.0" font-size="10" text-anchor="start" font-weight="normal" fill="#666666">Source: benchmarks/final/summary.csv. Bandwidth depends strongly on content; this is one scrolling workload.</text>
+</svg>

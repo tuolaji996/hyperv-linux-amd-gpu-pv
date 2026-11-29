@@ -1,0 +1,24 @@
+== B_pix_rfx_1080   MOTION=6 HELPER= GFX=/gfx RES=1920x1080
+-- grd
+  !! (gnome-remote-desktop-daemon:885394): GLib-CRITICAL **: 02:06:50.773: g_close(fd:0) failed with EBADF. The tracking of file descriptors got messed up
+-- tap
+-- client
+  client.log: 590 frames CAPROGRESSIVE=590
+  first frame 0.773 s after client start
+  gaps >100 ms: 128ms@t-11.346 m-17.346, 145ms@t-11.218 m-17.218, 2979ms@t-11.004 m-17.004, 3295ms@t-8.025 m-14.025, 104ms@t-4.730 m-10.730
+  max gap during motion: 49 ms; frames during motion: 308
+  last frames: m+0.269 m+0.282 m+0.298
+  client errors: 3, e.g. [02:07:14:338] [885477:000d849b] [TRACE][com.freerdp.channels.rdpgfx.client] - [rdpgfx_re[02:07:18:332] [885477:000d82e5] [ERROR][com.freerdp.utils.signal] - [fsig_term_handler]: C
+  client alive at end: yes
+-- pixels (last shot)
+  alignment: best offset (0, 0) (Y PSNR 43.1 dB, next best 17.4 dB)
+  whole screen               PSNR  Y= 43.1  Cb= 44.3  Cr= 44.3 dB   chroma_off_by>16:   0.00%   max_chroma_err=19
+  coloured text swatches     PSNR  Y= 41.5  Cb= 41.7  Cr= 42.0 dB   chroma_off_by>16:   0.01%   max_chroma_err=18
+  gradients                  PSNR  Y= 49.4  Cb= 50.3  Cr= 50.6 dB   chroma_off_by>16:   0.00%   max_chroma_err=6
+  1-px chroma patterns       PSNR  Y= 47.1  Cb= 46.7  Cr= 45.2 dB   chroma_off_by>16:   0.00%   max_chroma_err=12
+  terminal text              PSNR  Y= 42.7  Cb= 43.2  Cr= 43.3 dB   chroma_off_by>16:   0.00%   max_chroma_err=19
+  code (syntax colours)      PSNR  Y= 41.5  Cb= 43.2  Cr= 43.2 dB   chroma_off_by>16:   0.00%   max_chroma_err=18
+-- processes
+  final SIGTERM: exited after 7 ms
+  descendants seen:
+  max memfd shm in daemon: 0; helper pids: 0, max fds per helper: 

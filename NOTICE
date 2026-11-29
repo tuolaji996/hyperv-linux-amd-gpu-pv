@@ -1,0 +1,188 @@
+hyperv-linux-amd-gpu-pv - NOTICE
+================================
+
+This file lists the licensing of this repository and the third-party work it
+builds on. It does not modify any licence.
+
+
+1. Licence of this repository
+-----------------------------
+
+Unless a file states otherwise, the files in this repository are licensed under
+the GNU General Public License, version 2 or (at your option) any later version
+(SPDX: GPL-2.0-or-later). The licence text is in LICENSE and
+LICENSES/GPL-2.0-or-later.txt.
+
+Exceptions:
+
+- Files derived from mirage-gpupv (see section 2) are licensed under
+  GPL-2.0-only, the licence of that project, and say so in an SPDX header.
+  The licence text is in LICENSES/GPL-2.0-only.txt.
+- Patches under patches/ modify gnome-remote-desktop and are derivative works
+  of it. They are licensed under GPL-2.0-or-later, like gnome-remote-desktop.
+  Each patch keeps the authorship of the commit it was made from (the
+  "From:" line); see section 2.
+
+Copyright (C) 2026 tuolaji996 and contributors, for the work written for this
+project. Existing upstream copyright lines in derived files are kept
+unchanged. Some files written for this project carry the earlier line
+"Copyright (C) 2026 The gnome-remote-desktop hardware AVC444 contributors";
+it refers to the same authors. The individual contributors are recorded in
+the git history.
+
+Project home: https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv
+
+This repository contains source code, scripts, patches, documentation and
+benchmark data only. It contains no compiled binaries and no proprietary
+files (see section 3).
+
+
+2. Third-party work and acknowledgements
+---------------------------------------
+
+Every entry names the project, its licence and what this project uses from
+it. "Not included" means no file of that project is in this repository.
+
+mirage-gpupv (Speedstu)
+    https://github.com/Speedstu/mirage-gpupv
+    Licence: GPL-2.0-only (LICENSE and README of that repository).
+    Used: the guest-side GPU-PV foundation - guest install and verify
+    procedure (dxgkrnl DKMS, vgem, Mesa D3D12, WSL user-mode library sync,
+    AMD user-mode driver placement) and its Hyper-V host configuration
+    examples. Files in this repository derived from Mirage keep GPL-2.0-only
+    and name Mirage as their origin.
+
+dxgkrnl-dkms (staralt)
+    https://github.com/staralt/dxgkrnl-dkms
+    Licence: GPL-2.0 (repository LICENSE).
+    Used: DKMS packaging of dxgkrnl, at commit
+    02565c968e19af86d84fe074d9fba8f059af65a2, as installed by the Mirage
+    guest install. Not included; fetched by the user's own install.
+
+dxgkrnl / WSL2 Linux kernel (Microsoft)
+    https://github.com/microsoft/WSL2-Linux-Kernel (drivers/hv/dxgkrnl)
+    Licence: GPL-2.0.
+    Used: the guest kernel driver that exposes /dev/dxg for GPU-PV. Built
+    on the guest by the user; not included.
+
+gnome-remote-desktop (GNOME; maintainers include Jonas Ådahl and
+Pascal Nowack)
+    https://gitlab.gnome.org/GNOME/gnome-remote-desktop
+    Licence: GPL-2.0-or-later (COPYING contains GPL version 2; source headers
+    grant "version 2 ... or (at your option) any later version").
+    Used: this repository ships patches against tag 50.2
+    (commit 60423c896a54e3eacb65bd93167e91c1ce5e648c), not a copy of the tree.
+
+    Pascal Nowack's VA-API encode session and NAL writer: the encoder helper
+    in encoder/helper/ (vaenc-core.c, vaenc-core.h, vaenc-h264.h,
+    grd-vaenc-next.c) follows the VA-API parameter setup of
+    src/grd-encode-session-vaapi.c (Copyright (C) 2024 Pascal Nowack) and
+    the bit writer and SPS / PPS / slice header syntax of
+    src/grd-nal-writer.c (Copyright (C) 2022 Pascal Nowack), both
+    GPL-2.0-or-later. The helper is therefore distributed under
+    GPL-2.0-or-later and credits that origin in its file headers.
+
+gnome-remote-desktop merge request !433 (Cong Zhang)
+    https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/merge_requests/433
+    Licence: GPL-2.0-or-later (file headers, "Copyright (C) 2026 Cong Zhang").
+    Used: patches/gnome-remote-desktop/0001 is a backport of this software
+    AVC (x264) encode session to 50.2 that takes only the x264-related
+    hunks; later patches extend it. Authorship is preserved in the patch.
+    The backport was not reviewed or endorsed by the original author.
+
+gnome-remote-desktop clipboard changes (upstream authors)
+    patches/clipboard/0001 is upstream commit 487778fc (MR !423) by
+    Pascal Nowack, cherry-picked. 0002 (MR !455, author hkang4628) and 0003
+    (MR !440, author Cong Zhang) are backports of merge requests that were
+    open at the time of the backport. Authorship is preserved in each patch.
+    Licence: GPL-2.0-or-later.
+
+Mesa - Gallium D3D12 driver and VA-API frontend (Mesa developers)
+    https://gitlab.freedesktop.org/mesa/mesa
+    Licence: MIT (predominantly).
+    Used at runtime from the distribution packages for OpenGL and VA-API
+    hardware encoding over D3D12. Not included.
+
+libva / libdrm
+    https://github.com/intel/libva, https://gitlab.freedesktop.org/mesa/drm
+    Licence: MIT.
+    Used: the encoder helper links dynamically against libva, libva-drm
+    and (indirectly) libdrm from the distribution. Not included.
+
+x264 (VideoLAN)
+    https://code.videolan.org/videolan/x264
+    Licence: GPL-2.0-or-later.
+    Used: gnome-remote-desktop with the MR !433 backport links the
+    distribution's libx264 for the software AVC encoder and fallback.
+    Not included.
+
+FFmpeg
+    https://ffmpeg.org/ - LGPL-2.1-or-later, with optional GPL-2.0-or-later
+    parts.
+    Used: as an external tool in test and benchmark scripts (H.264
+    bitstream decoding and checks) and by the FreeRDP test client for
+    H.264 decoding. The encoder helper does not link FFmpeg. Not included.
+
+FreeRDP / WinPR
+    https://github.com/FreeRDP/FreeRDP
+    Licence: Apache-2.0.
+    Used: the RDP protocol stack of gnome-remote-desktop (distribution
+    packages) and the FreeRDP client for protocol and visual testing.
+    Not included.
+
+Mutter and PipeWire
+    https://gitlab.gnome.org/GNOME/mutter (GPL-2.0-or-later, predominantly),
+    https://gitlab.freedesktop.org/pipewire/pipewire (MIT, predominantly).
+    Used at runtime from the distribution: headless GNOME session and
+    screen-cast frames consumed by gnome-remote-desktop. Not included.
+
+bubblewrap
+    https://github.com/containers/bubblewrap - LGPL-2.0-or-later.
+    Used at runtime from the distribution to run the encoder helper.
+    Not included.
+
+Prior art and inspiration (no code used)
+    xrdp-vaapi-encode - https://github.com/pletch/xrdp-vaapi-encode
+        (Apache-2.0): VA-API hardware encoding for xrdp.
+    lamco-rdp-server - https://github.com/lamco-admin/lamco-rdp-server
+        (Business Source License 1.1, not an open-source licence): RDP
+        server with hardware encoding. No code from it is in this
+        repository, and none may be added.
+    Microsoft GPU partitioning documentation -
+        https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/gpu-partitioning
+
+If you distribute compiled binaries built from these sources, you are
+responsible for complying with the licences of everything they link
+against. The project itself does not distribute binaries.
+
+
+3. Proprietary components (never included)
+------------------------------------------
+
+The following files are proprietary. They are not part of this repository,
+its history or any archive produced from it, and must not be added:
+
+- AMD: amdxc64.so, libamdenc64.so (user-mode components of the AMD Windows
+  display driver)
+- Microsoft: libd3d12.so, libd3d12core.so, libdxcore.so and other files
+  from the WSL / Windows driver store
+
+Users obtain these files from the AMD driver installation and the WSL
+components of their own Windows host. Their use is governed by the licence
+terms of AMD and Microsoft. The scripts in this repository locate them on
+the user's own system; they never download or redistribute them.
+
+
+4. Trademarks and affiliation
+-----------------------------
+
+AMD, Radeon and Ryzen are trademarks of Advanced Micro Devices, Inc.
+Microsoft, Windows, Hyper-V, DirectX and Direct3D are trademarks of the
+Microsoft group of companies. GNOME is a trademark of the GNOME Foundation.
+All other trademarks are the property of their respective owners.
+
+This project is an independent community project. It is not affiliated
+with, sponsored by or endorsed by AMD, Microsoft, the GNOME Foundation, the
+gnome-remote-desktop maintainers, the Mesa project or the mirage-gpupv
+author. Use of these names is for identification only. The configuration
+described here is not supported by AMD or Microsoft.

@@ -1,0 +1,3 @@
+B start 02:06:43
+02:08:59 B_pix_rfx_1080  whole screen PSNR Y= 43.1 Cb= 44.3 Cr= 44.3 dB chroma_off_by>16: 0.00% max_chroma_err=19| coloured text swatches PSNR Y= 41.5 Cb= 41.7 Cr= 42.0 dB chroma_off_by>16: 0.01% max_chroma_err=18| 1-px chroma patterns PSNR Y= 47.1 Cb= 46.7 Cr= 45.2 dB chroma_off_by>16: 0.00% max_chroma_err=12|
+   live: active active  testprocs: 0/0

@@ -1,0 +1,65 @@
+gpupv-ctl 1.0 - encoder mode control for gnome-remote-desktop-headless.service (RDP, port 3389)
+
+USAGE
+  gpupv-ctl <command> [options]
+
+COMMANDS
+  status              Configured mode AND the encoder actually in use, service state, uptime, restarts,
+                      port, clients, helper pid/RSS/fds, daemon RSS/CPU, 24 h failure/fallback/recycle
+                      counts, snapshot, last auto-rollback.
+  avc444              Custom daemon + hardware AVC444v2 helper (reference scheme 2). Recommended.
+  avc420              Custom daemon + hardware AVC420 helper (no AVC444).
+  software            Custom daemon, x264 software encoding, no helper (does not need the GPU).
+  rollback            Remove the gpupv drop-in and restart the STOCK daemon (RFX). Needs nothing from
+                      the snapshot; works when the custom daemon crash-loops or ~/.local/lib/gpupv is gone.
+  logs [-n N] [-f] [-a]
+                      Relevant journal lines (encoder/helper/fallback/recycle/errors) and the history log.
+                      -n N lines (default 50), -f/--follow, -a/--all (unfiltered).
+  help, -h, --help    This text.
+  Advanced: test-rollback (provoke a crash loop to prove the auto-rollback; custom mode only),
+            install-units (re)install gpupv-auto-rollback.service.
+  Mode switches accept --force (restart even if the mode is already active).
+
+WHAT A MODE SWITCH DOES
+  1. takes an exclusive lock (a second concurrent switch exits with code 4, nothing changed)
+  2. checks prerequisites BEFORE changing anything (snapshot, helper, AMD libs, /dev/dxg, render node,
+     helper wrapper tested under systemd --user, i.e. where the daemon runs; helper-bwrap.sh is
+     preferred, helper-ns.sh only if it works there)
+  3. saves the previous configuration, writes ~/.config/gpupv/encoder.conf and the drop-in
+     ~/.config/systemd/user/gnome-remote-desktop-headless.service.d/60-gpupv.conf atomically, daemon-reload
+  4. restarts ONLY gnome-remote-desktop-headless.service. Connected RDP clients are disconnected for a few seconds and must
+     reconnect; the desktop session (gnome-shell, apps) is never touched.
+  5. health check: active and stable 10s with unchanged main PID, port listening and owned by the
+     unit, an unauthenticated RDP X.224/TLS negotiation probe (no credentials sent), no fatal journal lines
+  6. on failure: restores the previous configuration (also "stock"), restarts, re-checks, reports loudly.
+  Exit codes: 0 ok, 1 usage, 2 no user manager, 3 prerequisites failed (nothing changed), 4 busy (lock),
+              5 switch failed / previous restored, 6 previous also failed / stock running, 7 service down.
+
+SELF-HEALING
+  The drop-in adds ExecStartPre= (preflight), ExecStartPost= (port check), StartLimitBurst=4 in
+  1200s and OnFailure=gpupv-auto-rollback.service: a crash-looping custom daemon ends with the stock
+  service running, also after a reboot with nobody logged in.
+
+EXAMPLES
+  gpupv-ctl status
+  gpupv-ctl avc444
+  gpupv-ctl logs -n 100
+  gpupv-ctl logs -f
+  ssh <user>@<vm> ~/.local/bin/gpupv-ctl status
+
+EMERGENCY RECOVERY OVER SSH
+  Black screen / no connection with the hardware encoder? Log in with SSH and run one of:
+    ~/.local/bin/gpupv-ctl avc420      # hardware AVC420 instead of AVC444
+    ~/.local/bin/gpupv-ctl software    # custom daemon, software x264 (no GPU involved)
+    ~/.local/bin/gpupv-ctl rollback    # back to the original stock service (always safe)
+  If gpupv-ctl itself is gone or broken (last resort, plain systemd):
+    rm ~/.config/systemd/user/gnome-remote-desktop-headless.service.d/60-gpupv.conf && systemctl --user daemon-reload && systemctl --user restart gnome-remote-desktop-headless.service
+  If systemctl --user complains about the bus over SSH, prefix: XDG_RUNTIME_DIR=/run/user/$(id -u)
+  (gpupv-ctl sets this itself). Never delete 50-no-d3d12.conf in that directory.
+
+FILES
+  ~/.config/gpupv/encoder.conf   mode + derived environment
+  ~/.config/systemd/user/gnome-remote-desktop-headless.service.d/60-gpupv.conf
+  ~/.config/systemd/user/gpupv-auto-rollback.service
+  ~/.local/lib/gpupv/{current,previous,<version>}   snapshots (install.sh)
+  ~/.local/state/gpupv/history.log   history of every action

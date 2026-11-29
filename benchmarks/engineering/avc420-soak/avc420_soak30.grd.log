@@ -1,0 +1,25 @@
+
+** (gnome-remote-desktop-daemon:<daemon-pid>): WARNING **: 18:12:23.843: Init TPM credentials failed because Failed to initialize transmission interface context: tcti:IO failure, using GKeyFile as fallback
+libEGL warning: failed to get driver name for fd -1
+
+libEGL warning: MESA-LOADER: failed to retrieve device information
+
+libEGL warning: failed to get driver name for fd -1
+
+MESA: error: ZINK: failed to choose pdev
+libEGL warning: egl: failed to create dri2 screen
+
+(gnome-remote-desktop-daemon:<daemon-pid>): GLib-CRITICAL **: 18:12:23.894: g_close(fd:0) failed with EBADF. The tracking of file descriptors got messed up
+** Message: 18:12:23.895: RDP server started
+** Message: 18:12:28.008: [RDP.RDPGFX] CapsAdvertise: Accepting capability set with version RDPGFX_CAPVERSION_107, Client cap flags: H264 (AVC444): true, H264 (AVC420): true
+Dropped Escape call with ulEscapeCode : 0x03007703
+Dropped Escape call with ulEscapeCode : 0x01000a03
+Dropped Escape call with ulEscapeCode : 0x01000a03
+** Message: 18:12:28.858: [RDP] Hardware AVC helper started (pid <helper-pid>, 1920x1088)
+[18:42:47:235] [<daemon-pid>:0001d1d1] [ERROR][com.freerdp.core.peer] - [rdp_set_error_info]: ERRINFO_LOGOFF_BY_USER [0x0001000C]
+** Message: 18:42:47.235: [RDP] Network or intentional disconnect, stopping session
+** Message: 18:42:47.240: [RDP] AVC encode session closed: 97249 hardware frames, 0 x264 frames, 0 helper failures
+[18:42:47:508] [<daemon-pid>:0001d1a5] [ERROR][com.freerdp.core.transport] - [transport_default_write]: BIO_should_retry returned an error: error:80000020:system library::Broken pipe
+[18:42:47:508] [<daemon-pid>:0001d1a5] [WARN][com.freerdp.core] - [mcs_send_disconnect_provider_ultimatum]: failed to send DisconnectProviderUltimatum(rn-provider-initiated), status=-1
+** Message: 18:42:49.236: RDP server stopped
+[18:42:47:235] [<daemon-pid>:0001d1d1] [INFO][com.freerdp.core] - [rdp_print_errinfo]: ERRINFO_LOGOFF_BY_USER (0x0000000C):The disconnection was initiated by the user logging off their session on the server.

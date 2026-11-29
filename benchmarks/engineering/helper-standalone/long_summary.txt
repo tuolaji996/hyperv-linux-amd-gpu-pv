@@ -1,0 +1,55 @@
+s2_1080_n70000_seed11 enc_rc=0 check_rc=0 ffmpeg_errors=0
+  plan: pictures=70000 aux=26762 idr=72 idr_on_aux=17
+  scheme=2 1920x1088 level=42 pictures=70000 fps=112.8 list_modifications=26673 bytes: IDR n=73 avg=352823 M<-M n=43166 avg=14219 M<-A n=16 avg=347496 A<-A n=26678 avg=24557 A<-M n=67 avg=304364 total=1320602008
+  pictures=70000 main: n=43238 avg_y=43.48 avg_uv=43.50 min_y=39.11  aux: n=26762 avg_y=45.04 avg_uv=42.62 min_y=43.29  below30dB=0 stale=0 extra_decoded=0
+s1_1080_n70000_seed11 FAILED before the fix: FFmpeg 'illegal short term buffer state detected' (aux short-term reference kept > 255 pictures, frame_num reuse); decoder looped, killed. See s1_err_head.txt; rerun as TAG=fix1
+s1_1080_n70000_seed11 enc_rc=0 check_rc=143 ffmpeg_errors=
+  plan: pictures=70000 aux=26762 idr=72 idr_on_aux=17
+  scheme=1 1920x1088 level=42 pictures=70000 fps=129.5 list_modifications=39809 bytes: IDR n=73 avg=352823 M<-M n=43164 avg=14219 M<-A n=18 avg=348220 A<-A n=26685 avg=24566 A<-M n=60 avg=304265 total=1319585024
+  
+s0_1080_n70000_seed11 enc_rc=0 check_rc=0 ffmpeg_errors=0
+  plan: pictures=70000 aux=26762 idr=72 idr_on_aux=17
+  scheme=0 1920x1088 level=42 pictures=70000 fps=80.3 list_modifications=0 bytes: IDR n=73 avg=352823 M<-M n=23260 avg=20942 M<-A n=19922 avg=348632 A<-A n=6804 avg=20927 A<-M n=19941 avg=305117 total=13685059800
+  pictures=70000 main: n=43238 avg_y=41.56 avg_uv=42.96 min_y=39.11  aux: n=26762 avg_y=43.81 avg_uv=42.45 min_y=43.27  below30dB=0 stale=0 extra_decoded=0
+s3_1080_n70000_seed11 enc_rc=0 check_rc=0 ffmpeg_errors=0
+  plan: pictures=70000 aux=26762 idr=72 idr_on_aux=17
+  scheme=3 1920x1088 level=42 pictures=70000 fps=99.9 list_modifications=0 bytes: IDR n=73 avg=352823 M<-M n=43162 avg=14219 M<-A n=20 avg=347836 A<-A n=799 avg=21689 A<-M n=25946 avg=304957 total=8576174832
+  pictures=70000 main: n=43238 avg_y=43.51 avg_uv=43.49 min_y=39.11  aux: n=26762 avg_y=43.55 avg_uv=42.42 min_y=43.27  below30dB=0 stale=0 extra_decoded=0
+s2_1440_n20000_seed12 enc_rc=0 check_rc=0 ffmpeg_errors=0
+  plan: pictures=20000 aux=7817 idr=26 idr_on_aux=10
+  scheme=2 2560x1440 level=51 pictures=20000 fps=59.5 list_modifications=7727 bytes: IDR n=27 avg=444129 M<-M n=12155 avg=21467 M<-A n=11 avg=444124 A<-A n=7783 avg=34671 A<-M n=24 avg=386365 total=556926411
+  pictures=20000 main: n=12183 avg_y=47.50 avg_uv=44.66 min_y=43.95  aux: n=7817 avg_y=46.51 avg_uv=44.10 min_y=44.70  below30dB=0 stale=0 extra_decoded=0
+s1_1440_n20000_seed12 enc_rc=0 check_rc=0 ffmpeg_errors=0
+  plan: pictures=20000 aux=7817 idr=26 idr_on_aux=10
+  scheme=1 2560x1440 level=51 pictures=20000 fps=51.8 list_modifications=12143 bytes: IDR n=27 avg=444129 M<-M n=12155 avg=21469 M<-A n=11 avg=444124 A<-A n=7785 avg=34591 A<-M n=22 avg=387592 total=555647627
+  pictures=20000 main: n=12183 avg_y=47.50 avg_uv=44.66 min_y=43.95  aux: n=7817 avg_y=46.63 avg_uv=44.26 min_y=44.70  below30dB=0 stale=0 extra_decoded=0
+s0_1440_n20000_seed12 enc_rc=0 check_rc=0 ffmpeg_errors=0
+  plan: pictures=20000 aux=7817 idr=26 idr_on_aux=10
+  scheme=0 2560x1440 level=51 pictures=20000 fps=75.8 list_modifications=0 bytes: IDR n=27 avg=444129 M<-M n=6078 avg=32897 M<-A n=6088 avg=445762 A<-A n=1719 avg=38774 A<-M n=6088 avg=387422 total=5351021291
+  pictures=20000 main: n=12183 avg_y=45.41 avg_uv=44.27 min_y=43.66  aux: n=7817 avg_y=45.17 avg_uv=43.78 min_y=44.68  below30dB=0 stale=0 extra_decoded=0
+s2_1080_n70000_seed11_final enc_rc=0 check_rc=1 ffmpeg_errors=0
+  plan: pictures=70000 aux=26762 idr=72 idr_on_aux=17
+  scheme=2 1920x1088 level=51 pictures=70000 fps=96.3 list_modifications=26530 bytes: IDR n=73 avg=352823 M<-M n=43162 avg=14219 M<-A n=20 avg=347836 A<-A n=26678 avg=24557 A<-M n=67 avg=304364 total=1321951920
+  pictures=14585 main: n=8163 avg_y=13.01 avg_uv=24.21 min_y=7.08  aux: n=6422 avg_y=14.05 avg_uv=20.18 min_y=7.08  below30dB=14464 stale=39 extra_decoded=0 SHORT_OUTPUT
+  BAD picture 2 (src 1 frame 2 view 0 idr 0): Y 16.29 dB UV 30.05 dB, vs previous source of the view 15.85 dB
+  BAD picture 3 (src 1 frame 3 view 0 idr 0): Y 17.07 dB UV 29.33 dB, vs previous source of the view 16.37 dB
+  BAD picture 4 (src 1 frame 4 view 0 idr 0): Y 7.17 dB UV 17.38 dB, vs previous source of the view 7.18 dB
+  BAD picture 5 (src 1 frame 5 view 0 idr 0): Y 16.89 dB UV 29.76 dB, vs previous source of the view 16.05 dB
+  BAD picture 6 (src 1 frame 6 view 0 idr 0): Y 16.38 dB UV 29.12 dB, vs previous source of the view 17.15 dB
+s2_1440_n20000_seed12_final enc_rc=0 check_rc=1 ffmpeg_errors=0
+  plan: pictures=20000 aux=7817 idr=26 idr_on_aux=10
+  scheme=2 2560x1440 level=52 pictures=20000 fps=55.4 list_modifications=7727 bytes: IDR n=27 avg=444129 M<-M n=12155 avg=21467 M<-A n=11 avg=444124 A<-A n=7783 avg=34671 A<-M n=24 avg=386365 total=556926411
+  pictures=4168 main: n=2710 avg_y=16.58 avg_uv=28.91 min_y=7.15  aux: n=1458 avg_y=17.93 avg_uv=25.46 min_y=7.16  below30dB=3548 stale=20 extra_decoded=0 SHORT_OUTPUT
+  BAD picture 2 (src 1 frame 3 view 0 idr 0): Y 19.06 dB UV 33.42 dB, vs previous source of the view 17.54 dB
+  BAD picture 3 (src 1 frame 3 view 1 idr 0): Y 27.60 dB UV 27.80 dB, vs previous source of the view -1.00 dB
+  BAD picture 4 (src 1 frame 4 view 0 idr 0): Y 7.15 dB UV 19.81 dB, vs previous source of the view 7.15 dB
+  BAD picture 5 (src 1 frame 4 view 1 idr 0): Y 7.16 dB UV 19.78 dB, vs previous source of the view 7.16 dB
+  BAD picture 6 (src 1 frame 5 view 0 idr 0): Y 7.15 dB UV 19.80 dB, vs previous source of the view 7.15 dB
+s2_1080_n70000_seed11_final2 enc_rc=0 check_rc=0 ffmpeg_errors=29166
+  plan: pictures=70000 aux=26762 idr=72 idr_on_aux=17
+  scheme=2 1920x1088 level=51 pictures=70000 fps=109.5 list_modifications=26530 bytes: IDR n=73 avg=352823 M<-M n=43162 avg=14219 M<-A n=20 avg=347836 A<-A n=26678 avg=24557 A<-M n=67 avg=304364 total=1321951920
+  pictures=70000 main: n=43238 avg_y=43.51 avg_uv=43.49 min_y=39.11  aux: n=26762 avg_y=45.04 avg_uv=42.62 min_y=43.29  below30dB=0 stale=0 extra_decoded=0
+s2_1440_n20000_seed12_final2 enc_rc=0 check_rc=0 ffmpeg_errors=8332
+  plan: pictures=20000 aux=7817 idr=26 idr_on_aux=10
+  scheme=2 2560x1440 level=52 pictures=20000 fps=42.8 list_modifications=7727 bytes: IDR n=27 avg=444129 M<-M n=12155 avg=21467 M<-A n=11 avg=444124 A<-A n=7783 avg=34671 A<-M n=24 avg=386365 total=556926411
+  pictures=20000 main: n=12183 avg_y=47.50 avg_uv=44.66 min_y=43.95  aux: n=7817 avg_y=46.51 avg_uv=44.10 min_y=44.70  below30dB=0 stale=0 extra_decoded=0

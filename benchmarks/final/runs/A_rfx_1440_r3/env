@@ -1,0 +1,6 @@
+DUR=50
+GRD_BIN=/usr/libexec/gnome-remote-desktop-daemon
+HELPER=
+GFX=/gfx
+RES=2560x1440
+label=unconfined

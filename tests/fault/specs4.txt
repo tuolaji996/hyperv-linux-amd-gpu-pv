@@ -1,0 +1,16 @@
+R1_color10_default MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=color'
+R1_color10_dual MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=color' GRD_ENV=GRD_AVC_HW_DUAL_FRAMES=1
+R1_color10_avc420 MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=color' GRD_ENV=GRD_AVC_HW_AVC420=1
+R1_color10_x264 MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=color' HELPER=none
+R1_clock1_default MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=1&mode=clock'
+R1_clock1_dual MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=1&mode=clock' GRD_ENV=GRD_AVC_HW_DUAL_FRAMES=1
+R1_clock1_avc420 MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=1&mode=clock' GRD_ENV=GRD_AVC_HW_AVC420=1
+R1_clock1_x264 MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=1&mode=clock' HELPER=none
+R1_grey10_default MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=grey'
+R1_grey10_dual MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=grey' GRD_ENV=GRD_AVC_HW_DUAL_FRAMES=1
+R1_grey10_avc420 MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=grey' GRD_ENV=GRD_AVC_HW_AVC420=1
+R1_grey10_x264 MOTION=60 PAGE=$TESTS_DIR/fault/r1.html PAGE_Q='hz=10&mode=grey' HELPER=none
+R3_recyclefds1 MOTION=60 GRD_ENV=GRD_AVC_HW_RECYCLE_FDS=1
+R4_rendernode_null MOTION=60 GRD_ENV=GRD_AVC_HW_RENDER_NODE=/dev/null
+R0_ref_default_m60 MOTION=60
+R2_recycle1000_stall60 MOTION=420 FAULT_SCRIPT=$TESTS_DIR/fault/r2_stall.sh GRD_ENV=GRD_AVC_HW_RECYCLE_FRAMES=1000

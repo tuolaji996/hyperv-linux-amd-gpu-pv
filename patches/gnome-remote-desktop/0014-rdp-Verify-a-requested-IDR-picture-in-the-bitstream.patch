@@ -1,0 +1,65 @@
+From ebde0d0b2d1e1c44cec03761af306e1568e86abe Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 04:32:57 +0000
+Subject: [PATCH 14/16] rdp: Verify a requested IDR picture in the bitstream
+
+The keyframe flag of the response is what the helper requested from the
+driver, not what the driver produced. When an IDR picture was requested
+(first picture of every helper), require an SPS and a first slice NAL unit
+of type 5 in the returned access unit; otherwise the helper is treated as
+broken and x264 encodes the picture.
+---
+ src/grd-avc-hw-helper.c | 33 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/src/grd-avc-hw-helper.c b/src/grd-avc-hw-helper.c
+index abda491..216103c 100644
+--- a/src/grd-avc-hw-helper.c
++++ b/src/grd-avc-hw-helper.c
+@@ -491,6 +491,35 @@ grd_avc_hw_helper_poll_ready (GrdAvcHwHelper  *helper,
+   return helper->state;
+ }
+ 
++/*
++ * Checks the bitstream itself instead of trusting the helper's keyframe flag:
++ * an SPS, and a first slice NAL unit of type 5 (IDR).
++ */
++static gboolean
++is_idr_access_unit (const uint8_t *data,
++                    uint32_t       size)
++{
++  gboolean have_sps = FALSE;
++  uint32_t i;
++
++  for (i = 0; i + 3 < size; ++i)
++    {
++      uint8_t nal_unit_type;
++
++      if (data[i] != 0 || data[i + 1] != 0 || data[i + 2] != 1)
++        continue;
++
++      nal_unit_type = data[i + 3] & 0x1f;
++      if (nal_unit_type == 7)
++        have_sps = TRUE;
++      else if (nal_unit_type == 1 || nal_unit_type == 5)
++        return have_sps && nal_unit_type == 5;
++      i += 3;
++    }
++
++  return FALSE;
++}
++
+ gboolean
+ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+                           gboolean         is_aux_view,
+@@ -536,7 +565,9 @@ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+   bitstream = g_malloc (response.size);
+   if (!read_full (helper, bitstream, response.size, deadline_us, error))
+     return FALSE;
+-  if (force_idr && !(response.flags & HELPER_RESPONSE_FLAG_KEYFRAME))
++  if (force_idr &&
++      (!(response.flags & HELPER_RESPONSE_FLAG_KEYFRAME) ||
++       !is_idr_access_unit (bitstream, response.size)))
+     {
+       g_set_error (error, GRD_AVC_HW_HELPER_ERROR,
+                    GRD_AVC_HW_HELPER_ERROR_PROTOCOL,

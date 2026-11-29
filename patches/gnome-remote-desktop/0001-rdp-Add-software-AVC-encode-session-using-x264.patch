@@ -1,0 +1,1463 @@
+From a9b3c14e9c8af1e17be734087d157c51666e0e10 Mon Sep 17 00:00:00 2001
+From: Cong Zhang <congzhangzh@gmail.com>
+Date: Sat, 28 Nov 2026 22:51:13 +0000
+Subject: [PATCH 01/16] rdp: Add software AVC encode session using x264
+
+When neither VAAPI nor NVENC can be used, graphics were always encoded
+with RFX Progressive, which has no temporal prediction. Add an encode
+session using x264 and prefer it over RFX Progressive, when the client
+supports AVC420 or AVC444v2. It is used for both, DMA buffers (via the
+EGL based view creator) and memfd buffers (via the software view
+creator).
+
+The configuration mirrors the hardware accelerated encode sessions:
+High profile, no B-frames, a single IDR frame at the start of the
+session, constant QP 22, full range BT.709 and a 32-aligned width.
+Scene cut detection is disabled, as alternating main and auxiliary views
+would otherwise be detected as scene cuts. With AVC444v2, two reference
+frames are used, so that each view can reference the last picture of the
+same view type.
+
+The main and auxiliary pictures are kept by the encode session and only
+the damaged regions are updated, before a view is encoded.
+
+x264 is an optional dependency (-Dx264=auto).
+
+[Backport to 50.2: mr433 is a shallow single commit on newer main
+(parent 1db6f2ce not available), so it was applied by taking only the
+x264-related hunks. Excluded unrelated main changes: version bump,
+freerdp_req 3.28, WITHOUT_WINPR_3x_DEPRECATED, pcscd/smartcard sources.]
+---
+ config.h.meson                    |   3 +
+ meson.build                       |   2 +
+ meson_options.txt                 |   5 +
+ src/grd-avc-sw-utils.c            | 337 +++++++++++++++++++
+ src/grd-avc-sw-utils.h            |  52 +++
+ src/grd-encode-session-x264.c     | 523 ++++++++++++++++++++++++++++++
+ src/grd-encode-session-x264.h     |  33 ++
+ src/grd-rdp-render-context.c      | 104 +++++-
+ src/grd-rdp-view-creator-gen-gl.c |  39 ++-
+ src/grd-rdp-view-creator-gen-gl.h |   3 +-
+ src/grd-rdp-view-creator-gen-sw.c |  44 ++-
+ src/grd-rdp-view-creator-gen-sw.h |   3 +-
+ src/meson.build                   |  13 +
+ 13 files changed, 1151 insertions(+), 10 deletions(-)
+ create mode 100644 src/grd-avc-sw-utils.c
+ create mode 100644 src/grd-avc-sw-utils.h
+ create mode 100644 src/grd-encode-session-x264.c
+ create mode 100644 src/grd-encode-session-x264.h
+
+diff --git a/config.h.meson b/config.h.meson
+index cafba4e..3ce1d12 100644
+--- a/config.h.meson
++++ b/config.h.meson
+@@ -12,6 +12,9 @@
+ /* Defined if RDP backend enabled */
+ #mesondefine HAVE_RDP
+ 
++/* Defined if software AVC encoding via x264 is enabled */
++#mesondefine HAVE_X264
++
+ /* Defined if VNC backend is enabled */
+ #mesondefine HAVE_VNC
+ 
+diff --git a/meson.build b/meson.build
+index c95524f..edf4f33 100644
+--- a/meson.build
++++ b/meson.build
+@@ -63,6 +63,7 @@ if have_rdp
+   polkit_dep = dependency('polkit-gobject-1', version: polkit_req)
+   vulkan_dep = dependency('vulkan', version: vulkan_req)
+   winpr_dep = dependency('winpr3', version: freerdp_req)
++  x264_dep = dependency('x264', required: get_option('x264'))
+ 
+   glslc = find_program('glslc', required: true)
+   spirv_opt = find_program('spirv-opt', required: true)
+@@ -105,6 +106,7 @@ cdata.set_quoted('VERSION', meson.project_version())
+ 
+ cdata.set('HAVE_LIBSYSTEMD', libsystemd_dep.found())
+ cdata.set('HAVE_RDP', have_rdp)
++cdata.set('HAVE_X264', have_rdp and x264_dep.found())
+ cdata.set('HAVE_VNC', have_vnc)
+ 
+ cdata.set_quoted('GRD_DATA_DIR', grd_datadir)
+diff --git a/meson_options.txt b/meson_options.txt
+index c003176..d758874 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -13,6 +13,11 @@ option('rdp',
+        value: true,
+        description: 'Enable the RDP backend')
+ 
++option('x264',
++       type: 'feature',
++       value: 'auto',
++       description: 'Enable software AVC encoding with x264 for the RDP backend')
++
+ option('vnc',
+        type: 'boolean',
+        value: false,
+diff --git a/src/grd-avc-sw-utils.c b/src/grd-avc-sw-utils.c
+new file mode 100644
+index 0000000..f1821fa
+--- /dev/null
++++ b/src/grd-avc-sw-utils.c
+@@ -0,0 +1,337 @@
++/*
++ * Copyright (C) 2026 Cong Zhang
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 2 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++/*
++ * CPU implementation of the main and auxiliary view creation for AVC420 and
++ * AVC444v2. It mirrors the Vulkan compute shader (grd-avc-dual-view.comp), so
++ * that the software encode path produces exactly the same views and uses the
++ * same colour conversion (full range BT.709) as the hardware encode paths.
++ */
++
++#include "config.h"
++
++#include "grd-avc-sw-utils.h"
++
++#include <glib.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "grd-utils.h"
++
++#define STATE_TILE_WIDTH 64
++#define STATE_TILE_HEIGHT 64
++
++/*
++ * See 3.3.8.3.3 YUV420p Stream Combination for YUV444v2 mode ([MS-RDPEGFX]).
++ * The client prefers the filtered chroma value over the reversed one, when
++ * their difference is lower than this threshold.
++ */
++#define CHROMA_OFFSET_THRESHOLD 30
++
++typedef struct
++{
++  int32_t y[4];
++  int32_t u[4];
++  int32_t v[4];
++} YUVBlock;
++
++static inline int32_t
++rgb_to_y (int32_t r,
++          int32_t g,
++          int32_t b)
++{
++  return (54 * r + 183 * g + 18 * b) >> 8;
++}
++
++static inline int32_t
++rgb_to_u (int32_t r,
++          int32_t g,
++          int32_t b)
++{
++  return ((-29 * r - 99 * g + 128 * b) >> 8) + 128;
++}
++
++static inline int32_t
++rgb_to_v (int32_t r,
++          int32_t g,
++          int32_t b)
++{
++  return ((128 * r - 116 * g - 12 * b) >> 8) + 128;
++}
++
++static inline void
++convert_pixel (const uint8_t *bgrx,
++               YUVBlock      *block,
++               int            i)
++{
++  int32_t b = bgrx[0];
++  int32_t g = bgrx[1];
++  int32_t r = bgrx[2];
++
++  block->y[i] = rgb_to_y (r, g, b);
++  block->u[i] = rgb_to_u (r, g, b);
++  block->v[i] = rgb_to_v (r, g, b);
++}
++
++static inline void
++copy_pixel (YUVBlock *block,
++            int       dst,
++            int       src)
++{
++  block->y[dst] = block->y[src];
++  block->u[dst] = block->u[src];
++  block->v[dst] = block->v[src];
++}
++
++/*
++ * YUV444 values of the 2x2 block, whose top left pixel is at (x, y):
++ *
++ *  -----------
++ *  | p0 | p1 |
++ *  -----------
++ *  | p2 | p3 |
++ *  -----------
++ *
++ * Pixels outside of the source are handled in the same way as in the shader.
++ * The caller ensures that p0 lies inside the source.
++ */
++static inline void
++fetch_block (const uint8_t *src_data,
++             uint32_t       src_stride,
++             uint32_t       src_width,
++             uint32_t       src_height,
++             uint32_t       x,
++             uint32_t       y,
++             YUVBlock      *block)
++{
++  const uint8_t *row0 = src_data + y * src_stride + x * 4;
++  const uint8_t *row1 = row0 + src_stride;
++  gboolean has_right = x + 1 < src_width;
++  gboolean has_bottom = y + 1 < src_height;
++
++  convert_pixel (row0, block, 0);
++
++  if (has_right)
++    convert_pixel (row0 + 4, block, 1);
++  else
++    copy_pixel (block, 1, 0);
++
++  if (has_bottom)
++    {
++      convert_pixel (row1, block, 2);
++
++      if (has_right)
++        convert_pixel (row1 + 4, block, 3);
++      else
++        copy_pixel (block, 3, 2);
++    }
++  else
++    {
++      copy_pixel (block, 2, 0);
++      copy_pixel (block, 3, 1);
++    }
++}
++
++static inline gboolean
++has_chroma_offset (const YUVBlock *block)
++{
++  int32_t u_sum = block->u[0] + block->u[1] + block->u[2] + block->u[3];
++  int32_t v_sum = block->v[0] + block->v[1] + block->v[2] + block->v[3];
++  int i;
++
++  /* |sum / 4 - value| > threshold, without leaving the integer domain */
++  for (i = 0; i < 4; ++i)
++    {
++      if (abs (u_sum - 4 * block->u[i]) > 4 * CHROMA_OFFSET_THRESHOLD ||
++          abs (v_sum - 4 * block->v[i]) > 4 * CHROMA_OFFSET_THRESHOLD)
++        return TRUE;
++    }
++
++  return FALSE;
++}
++
++void
++grd_avc_sw_init_views (GrdAvcSwNV12View *main_view,
++                       GrdAvcSwNV12View *aux_view,
++                       uint32_t          target_height)
++{
++  /*
++   * Content outside of the source is never updated. Initialize it with the
++   * values, that the shader writes for areas outside of the source.
++   */
++  memset (main_view->y_plane, 0, main_view->y_stride * target_height);
++  memset (main_view->uv_plane, 128, main_view->uv_stride * target_height / 2);
++
++  if (!aux_view)
++    return;
++
++  memset (aux_view->y_plane, 128, aux_view->y_stride * target_height);
++  memset (aux_view->uv_plane, 128, aux_view->uv_stride * target_height / 2);
++}
++
++void
++grd_avc_sw_compute_chroma_state (const uint8_t  *src_data,
++                                 uint32_t        src_stride,
++                                 uint32_t        src_width,
++                                 uint32_t        src_height,
++                                 const uint32_t *damage_buffer,
++                                 uint32_t       *chroma_state_buffer)
++{
++  uint32_t state_buffer_width = grd_get_aligned_size (src_width, 64) / 64;
++  uint32_t state_buffer_height = grd_get_aligned_size (src_height, 64) / 64;
++  uint32_t tile_x, tile_y;
++
++  for (tile_y = 0; tile_y < state_buffer_height; ++tile_y)
++    {
++      for (tile_x = 0; tile_x < state_buffer_width; ++tile_x)
++        {
++          uint32_t state_pos = tile_y * state_buffer_width + tile_x;
++          uint32_t x_start = tile_x * STATE_TILE_WIDTH;
++          uint32_t y_start = tile_y * STATE_TILE_HEIGHT;
++          uint32_t x_end = MIN (x_start + STATE_TILE_WIDTH, src_width);
++          uint32_t y_end = MIN (y_start + STATE_TILE_HEIGHT, src_height);
++          gboolean needs_auxiliary_view = FALSE;
++          uint32_t x, y;
++
++          chroma_state_buffer[state_pos] = 0;
++          if (damage_buffer[state_pos] == 0)
++            continue;
++
++          for (y = y_start; y < y_end && !needs_auxiliary_view; y += 2)
++            {
++              for (x = x_start; x < x_end; x += 2)
++                {
++                  YUVBlock block;
++
++                  fetch_block (src_data, src_stride, src_width, src_height,
++                               x, y, &block);
++                  if (has_chroma_offset (&block))
++                    {
++                      needs_auxiliary_view = TRUE;
++                      break;
++                    }
++                }
++            }
++
++          chroma_state_buffer[state_pos] = needs_auxiliary_view ? 1 : 0;
++        }
++    }
++}
++
++static void
++convert_rect (const uint8_t               *src_data,
++              uint32_t                     src_stride,
++              uint32_t                     src_width,
++              uint32_t                     src_height,
++              uint32_t                     target_width,
++              const cairo_rectangle_int_t *rect,
++              GrdAvcSwNV12View            *main_view,
++              GrdAvcSwNV12View            *aux_view)
++{
++  uint32_t tw_half = target_width >> 1;
++  uint32_t bx_start = rect->x >> 1;
++  uint32_t by_start = rect->y >> 1;
++  uint32_t bx_end;
++  uint32_t by_end;
++  uint32_t bx, by;
++
++  /* Blocks, that lie completely outside of the source, never change */
++  bx_end = MIN (grd_get_aligned_size (rect->x + rect->width, 2),
++                grd_get_aligned_size (src_width, 2)) >> 1;
++  by_end = MIN (grd_get_aligned_size (rect->y + rect->height, 2),
++                grd_get_aligned_size (src_height, 2)) >> 1;
++
++  for (by = by_start; by < by_end; ++by)
++    {
++      uint32_t y = by << 1;
++      uint8_t *main_y0 = main_view->y_plane + y * main_view->y_stride;
++      uint8_t *main_y1 = main_y0 + main_view->y_stride;
++      uint8_t *main_uv = main_view->uv_plane + by * main_view->uv_stride;
++      uint8_t *aux_y0 = NULL;
++      uint8_t *aux_y1 = NULL;
++      uint8_t *aux_uv = NULL;
++
++      if (aux_view)
++        {
++          aux_y0 = aux_view->y_plane + y * aux_view->y_stride;
++          aux_y1 = aux_y0 + aux_view->y_stride;
++          aux_uv = aux_view->uv_plane + by * aux_view->uv_stride;
++        }
++
++      for (bx = bx_start; bx < bx_end; ++bx)
++        {
++          uint32_t x = bx << 1;
++          YUVBlock block;
++
++          fetch_block (src_data, src_stride, src_width, src_height,
++                       x, y, &block);
++
++          /*
++           * The main view is a regular YUV420 frame (4 Luma values,
++           * 2 averaged Chroma values per 2x2 block).
++           */
++          main_y0[x] = block.y[0];
++          main_y0[x + 1] = block.y[1];
++          main_y1[x] = block.y[2];
++          main_y1[x + 1] = block.y[3];
++
++          main_uv[x] = (block.u[0] + block.u[1] + block.u[2] + block.u[3] + 2) >> 2;
++          main_uv[x + 1] = (block.v[0] + block.v[1] + block.v[2] + block.v[3] + 2) >> 2;
++
++          if (!aux_view)
++            continue;
++
++          /*
++           * The auxiliary view carries the remaining chroma values. See the
++           * shader for a visualization of its layout.
++           */
++          aux_y0[bx] = block.u[1];
++          aux_y0[bx + tw_half] = block.v[1];
++          aux_y1[bx] = block.u[3];
++          aux_y1[bx + tw_half] = block.v[3];
++
++          aux_uv[bx] = block.u[2];
++          aux_uv[bx + tw_half] = block.v[2];
++        }
++    }
++}
++
++void
++grd_avc_sw_convert_region (const uint8_t    *src_data,
++                           uint32_t          src_stride,
++                           uint32_t          src_width,
++                           uint32_t          src_height,
++                           uint32_t          target_width,
++                           cairo_region_t   *region,
++                           GrdAvcSwNV12View *main_view,
++                           GrdAvcSwNV12View *aux_view)
++{
++  int n_rects;
++  int i;
++
++  n_rects = cairo_region_num_rectangles (region);
++  for (i = 0; i < n_rects; ++i)
++    {
++      cairo_rectangle_int_t rect;
++
++      cairo_region_get_rectangle (region, i, &rect);
++      convert_rect (src_data, src_stride, src_width, src_height, target_width,
++                    &rect, main_view, aux_view);
++    }
++}
+diff --git a/src/grd-avc-sw-utils.h b/src/grd-avc-sw-utils.h
+new file mode 100644
+index 0000000..647e58e
+--- /dev/null
++++ b/src/grd-avc-sw-utils.h
+@@ -0,0 +1,52 @@
++/*
++ * Copyright (C) 2026 Cong Zhang
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 2 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++#pragma once
++
++#include <cairo/cairo.h>
++#include <stdint.h>
++
++typedef struct
++{
++  uint8_t *y_plane;
++  uint8_t *uv_plane;
++
++  uint32_t y_stride;
++  uint32_t uv_stride;
++} GrdAvcSwNV12View;
++
++void grd_avc_sw_init_views (GrdAvcSwNV12View *main_view,
++                            GrdAvcSwNV12View *aux_view,
++                            uint32_t          target_height);
++
++void grd_avc_sw_compute_chroma_state (const uint8_t  *src_data,
++                                      uint32_t        src_stride,
++                                      uint32_t        src_width,
++                                      uint32_t        src_height,
++                                      const uint32_t *damage_buffer,
++                                      uint32_t       *chroma_state_buffer);
++
++void grd_avc_sw_convert_region (const uint8_t    *src_data,
++                                uint32_t          src_stride,
++                                uint32_t          src_width,
++                                uint32_t          src_height,
++                                uint32_t          target_width,
++                                cairo_region_t   *region,
++                                GrdAvcSwNV12View *main_view,
++                                GrdAvcSwNV12View *aux_view);
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+new file mode 100644
+index 0000000..354375c
+--- /dev/null
++++ b/src/grd-encode-session-x264.c
+@@ -0,0 +1,523 @@
++/*
++ * Copyright (C) 2026 Cong Zhang
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 2 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++#include "config.h"
++
++#include "grd-encode-session-x264.h"
++
++#include <gio/gio.h>
++#include <x264.h>
++
++#include "grd-avc-frame-info.h"
++#include "grd-avc-sw-utils.h"
++#include "grd-bitstream.h"
++#include "grd-encode-context.h"
++#include "grd-image-view-rgb.h"
++#include "grd-local-buffer.h"
++#include "grd-utils.h"
++
++/*
++ * Each AVC frame acquires two image views (main view and auxiliary view).
++ * Allow up to four frames to be in flight at the same time.
++ */
++#define N_SRC_SURFACES 8
++
++/*
++ * Same constant QP as used by the VAAPI encode session. With a constant QP,
++ * the QP value, that is reported to the client, is also exact.
++ */
++#define CONSTANT_QP 22
++
++typedef enum
++{
++  VIEW_TYPE_MAIN,
++  VIEW_TYPE_AUX,
++} ViewType;
++
++typedef struct
++{
++  uint8_t *data;
++  GrdAvcSwNV12View nv12_view;
++} NV12Picture;
++
++struct _GrdEncodeSessionX264
++{
++  GrdEncodeSession parent;
++
++  uint32_t source_width;
++  uint32_t source_height;
++  uint32_t surface_width;
++  uint32_t surface_height;
++  uint32_t refresh_rate;
++
++  x264_t *x264;
++  int64_t n_encoded_frames;
++
++  /*
++   * Persistent pictures of the main and auxiliary view. Only damaged areas
++   * are updated, before a view is encoded.
++   */
++  NV12Picture main_picture;
++  NV12Picture aux_picture;
++
++  GHashTable *image_views;
++
++  GMutex pending_encodes_mutex;
++  GHashTable *pending_encodes;
++
++  GMutex bitstreams_mutex;
++  GHashTable *bitstreams;
++};
++
++G_DEFINE_TYPE (GrdEncodeSessionX264, grd_encode_session_x264,
++               GRD_TYPE_ENCODE_SESSION)
++
++static void
++grd_encode_session_x264_get_surface_size (GrdEncodeSession *encode_session,
++                                          uint32_t         *surface_width,
++                                          uint32_t         *surface_height)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (encode_session);
++
++  *surface_width = encode_session_x264->surface_width;
++  *surface_height = encode_session_x264->surface_height;
++}
++
++static GList *
++grd_encode_session_x264_get_image_views (GrdEncodeSession *encode_session)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (encode_session);
++
++  return g_hash_table_get_keys (encode_session_x264->image_views);
++}
++
++static gboolean
++grd_encode_session_x264_has_pending_frames (GrdEncodeSession *encode_session)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (encode_session);
++  g_autoptr (GMutexLocker) locker = NULL;
++
++  locker = g_mutex_locker_new (&encode_session_x264->pending_encodes_mutex);
++  return g_hash_table_size (encode_session_x264->pending_encodes) > 0;
++}
++
++static gboolean
++grd_encode_session_x264_encode_frame (GrdEncodeSession  *encode_session,
++                                      GrdEncodeContext  *encode_context,
++                                      GrdImageView      *image_view,
++                                      GError           **error)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (encode_session);
++  g_autoptr (GMutexLocker) locker = NULL;
++
++  locker = g_mutex_locker_new (&encode_session_x264->pending_encodes_mutex);
++  g_assert (!g_hash_table_contains (encode_session_x264->pending_encodes,
++                                    image_view));
++
++  g_hash_table_insert (encode_session_x264->pending_encodes,
++                       image_view, encode_context);
++
++  return TRUE;
++}
++
++static ViewType
++update_pictures (GrdEncodeSessionX264 *encode_session_x264,
++                 GrdImageViewRGB       *image_view_rgb,
++                 GrdEncodeContext      *encode_context)
++{
++  GrdLocalBuffer *local_buffer =
++    grd_image_view_rgb_get_local_buffer (image_view_rgb);
++  GrdAvcSwNV12View *aux_view = NULL;
++
++  /*
++   * Only the main view carries the source content (see the view creators).
++   * An image view without content is an auxiliary view, either as part of a
++   * dual frame, or as part of a frame upgrade. In both cases, the auxiliary
++   * picture was already updated, when encoding the preceding main view.
++   */
++  if (!local_buffer)
++    {
++      g_assert (encode_session_x264->aux_picture.data);
++      return VIEW_TYPE_AUX;
++    }
++
++  if (encode_session_x264->aux_picture.data)
++    aux_view = &encode_session_x264->aux_picture.nv12_view;
++
++  grd_avc_sw_convert_region (grd_local_buffer_get_buffer (local_buffer),
++                             grd_local_buffer_get_buffer_stride (local_buffer),
++                             encode_session_x264->source_width,
++                             encode_session_x264->source_height,
++                             encode_session_x264->surface_width,
++                             grd_encode_context_get_damage_region (encode_context),
++                             &encode_session_x264->main_picture.nv12_view,
++                             aux_view);
++
++  return VIEW_TYPE_MAIN;
++}
++
++static GrdBitstream *
++encode_picture (GrdEncodeSessionX264  *encode_session_x264,
++                NV12Picture            *picture,
++                GError                **error)
++{
++  GrdAvcSwNV12View *nv12_view = &picture->nv12_view;
++  x264_picture_t pic_in;
++  x264_picture_t pic_out;
++  x264_nal_t *nals = NULL;
++  int n_nals = 0;
++  int frame_size;
++  GrdBitstream *bitstream;
++  GrdAVCFrameInfo *avc_frame_info;
++  uint8_t *data;
++
++  x264_picture_init (&pic_in);
++  pic_in.img.i_csp = X264_CSP_NV12;
++  pic_in.img.i_plane = 2;
++  pic_in.img.plane[0] = nv12_view->y_plane;
++  pic_in.img.plane[1] = nv12_view->uv_plane;
++  pic_in.img.i_stride[0] = nv12_view->y_stride;
++  pic_in.img.i_stride[1] = nv12_view->uv_stride;
++  pic_in.i_pts = encode_session_x264->n_encoded_frames++;
++
++  frame_size = x264_encoder_encode (encode_session_x264->x264,
++                                    &nals, &n_nals, &pic_in, &pic_out);
++  if (frame_size < 0)
++    {
++      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
++                   "Failed to encode frame");
++      return NULL;
++    }
++  if (frame_size == 0)
++    {
++      /* Cannot happen with a zero latency configuration */
++      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
++                   "Encoder did not output a frame");
++      return NULL;
++    }
++
++  /* All NAL units are stored sequentially in memory */
++  data = g_memdup2 (nals[0].p_payload, frame_size);
++
++  bitstream = grd_bitstream_new (data, frame_size);
++
++  avc_frame_info =
++    grd_avc_frame_info_new (pic_out.b_keyframe ? GRD_AVC_FRAME_TYPE_I
++                                               : GRD_AVC_FRAME_TYPE_P,
++                            CONSTANT_QP,
++                            100);
++  grd_bitstream_set_avc_frame_info (bitstream, avc_frame_info);
++
++  g_mutex_lock (&encode_session_x264->bitstreams_mutex);
++  g_hash_table_insert (encode_session_x264->bitstreams, bitstream, data);
++  g_mutex_unlock (&encode_session_x264->bitstreams_mutex);
++
++  return bitstream;
++}
++
++static GrdBitstream *
++grd_encode_session_x264_lock_bitstream (GrdEncodeSession  *encode_session,
++                                        GrdImageView      *image_view,
++                                        GError           **error)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (encode_session);
++  GrdImageViewRGB *image_view_rgb = GRD_IMAGE_VIEW_RGB (image_view);
++  GrdEncodeContext *encode_context = NULL;
++  g_autoptr (GMutexLocker) locker = NULL;
++  NV12Picture *picture = NULL;
++  GrdBitstream *bitstream;
++
++  locker = g_mutex_locker_new (&encode_session_x264->pending_encodes_mutex);
++  if (!g_hash_table_lookup_extended (encode_session_x264->pending_encodes,
++                                     image_view,
++                                     NULL, (gpointer *) &encode_context))
++    g_assert_not_reached ();
++
++  g_clear_pointer (&locker, g_mutex_locker_free);
++  g_assert (encode_context);
++
++  switch (update_pictures (encode_session_x264, image_view_rgb,
++                           encode_context))
++    {
++    case VIEW_TYPE_MAIN:
++      picture = &encode_session_x264->main_picture;
++      break;
++    case VIEW_TYPE_AUX:
++      picture = &encode_session_x264->aux_picture;
++      break;
++    }
++
++  bitstream = encode_picture (encode_session_x264, picture, error);
++
++  locker = g_mutex_locker_new (&encode_session_x264->pending_encodes_mutex);
++  if (!g_hash_table_remove (encode_session_x264->pending_encodes, image_view))
++    g_assert_not_reached ();
++
++  return bitstream;
++}
++
++static gboolean
++grd_encode_session_x264_unlock_bitstream (GrdEncodeSession  *encode_session,
++                                          GrdBitstream      *bitstream,
++                                          GError           **error)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (encode_session);
++  uint8_t *data = NULL;
++  g_autoptr (GMutexLocker) locker = NULL;
++
++  locker = g_mutex_locker_new (&encode_session_x264->bitstreams_mutex);
++  if (!g_hash_table_steal_extended (encode_session_x264->bitstreams,
++                                    bitstream,
++                                    NULL, (gpointer *) &data))
++    g_assert_not_reached ();
++
++  g_clear_pointer (&locker, g_mutex_locker_free);
++  g_assert (data);
++
++  grd_bitstream_free (bitstream);
++  g_free (data);
++
++  return TRUE;
++}
++
++static void
++nv12_picture_init (NV12Picture *picture,
++                   uint32_t     surface_width,
++                   uint32_t     surface_height)
++{
++  GrdAvcSwNV12View *nv12_view = &picture->nv12_view;
++
++  picture->data = g_malloc (surface_width * surface_height * 3 / 2);
++
++  nv12_view->y_plane = picture->data;
++  nv12_view->uv_plane = picture->data + surface_width * surface_height;
++  nv12_view->y_stride = surface_width;
++  nv12_view->uv_stride = surface_width;
++}
++
++static void
++init_pictures (GrdEncodeSessionX264 *encode_session_x264,
++               gboolean               create_auxiliary_view)
++{
++  uint32_t surface_width = encode_session_x264->surface_width;
++  uint32_t surface_height = encode_session_x264->surface_height;
++  GrdAvcSwNV12View *aux_view = NULL;
++
++  nv12_picture_init (&encode_session_x264->main_picture,
++                     surface_width, surface_height);
++
++  if (create_auxiliary_view)
++    {
++      nv12_picture_init (&encode_session_x264->aux_picture,
++                         surface_width, surface_height);
++      aux_view = &encode_session_x264->aux_picture.nv12_view;
++    }
++
++  grd_avc_sw_init_views (&encode_session_x264->main_picture.nv12_view,
++                         aux_view, surface_height);
++}
++
++static void
++init_image_views (GrdEncodeSessionX264 *encode_session_x264)
++{
++  uint32_t i;
++
++  for (i = 0; i < N_SRC_SURFACES; ++i)
++    {
++      GrdImageViewRGB *image_view_rgb;
++
++      image_view_rgb = grd_image_view_rgb_new ();
++      g_hash_table_add (encode_session_x264->image_views, image_view_rgb);
++    }
++}
++
++static gboolean
++create_encoder (GrdEncodeSessionX264  *encode_session_x264,
++                GError                **error)
++{
++  x264_param_t param;
++
++  /*
++   * Mirror the configuration of the hardware encode sessions:
++   * No B-frames, only one IDR frame at the start of the session, High
++   * profile, full range BT.709.
++   */
++  if (x264_param_default_preset (&param, "veryfast", "zerolatency") < 0)
++    {
++      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
++                   "Failed to apply x264 preset");
++      return FALSE;
++    }
++
++  param.i_log_level = X264_LOG_ERROR;
++
++  param.i_width = encode_session_x264->surface_width;
++  param.i_height = encode_session_x264->surface_height;
++  param.i_csp = X264_CSP_NV12;
++  param.i_fps_num = encode_session_x264->refresh_rate;
++  param.i_fps_den = 1;
++
++  param.i_keyint_max = X264_KEYINT_MAX_INFINITE;
++  /*
++   * Never insert I-frames on its own. Otherwise, alternating main and
++   * auxiliary views (AVC444) would be detected as scene cuts.
++   */
++  param.i_scenecut_threshold = 0;
++  param.i_bframe = 0;
++  /*
++   * With AVC444, main and auxiliary views alternate in the same stream.
++   * A second reference frame allows each view to reference the last picture
++   * of the same view type, instead of the last picture of the other one.
++   */
++  param.i_frame_reference = encode_session_x264->aux_picture.data ? 2 : 1;
++  param.b_annexb = 1;
++  param.b_repeat_headers = 1;
++
++  param.rc.i_rc_method = X264_RC_CQP;
++  param.rc.i_qp_constant = CONSTANT_QP;
++  param.rc.f_ip_factor = 1.0f;
++
++  param.vui.b_fullrange = 1;
++  param.vui.i_colorprim = 1; /* BT.709 */
++  param.vui.i_transfer = 1; /* BT.709 */
++  param.vui.i_colmatrix = 1; /* BT.709 */
++
++  if (x264_param_apply_profile (&param, "high") < 0)
++    {
++      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
++                   "Failed to apply x264 profile");
++      return FALSE;
++    }
++
++  encode_session_x264->x264 = x264_encoder_open (&param);
++  if (!encode_session_x264->x264)
++    {
++      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
++                   "Failed to create x264 encoder");
++      return FALSE;
++    }
++
++  return TRUE;
++}
++
++GrdEncodeSessionX264 *
++grd_encode_session_x264_new (uint32_t   source_width,
++                             uint32_t   source_height,
++                             uint32_t   refresh_rate,
++                             gboolean   create_auxiliary_view,
++                             GError   **error)
++{
++  g_autoptr (GrdEncodeSessionX264) encode_session_x264 = NULL;
++
++  encode_session_x264 = g_object_new (GRD_TYPE_ENCODE_SESSION_X264, NULL);
++  encode_session_x264->source_width = source_width;
++  encode_session_x264->source_height = source_height;
++  /*
++   * Use the same alignment as the VAAPI encode session. Clients derive the
++   * layout of the auxiliary view (AVC444v2) from the 32-aligned width.
++   */
++  encode_session_x264->surface_width = grd_get_aligned_size (source_width, 32);
++  encode_session_x264->surface_height = grd_get_aligned_size (source_height, 16);
++  encode_session_x264->refresh_rate = refresh_rate;
++
++  init_pictures (encode_session_x264, create_auxiliary_view);
++
++  if (!create_encoder (encode_session_x264, error))
++    return NULL;
++  init_image_views (encode_session_x264);
++
++  return g_steal_pointer (&encode_session_x264);
++}
++
++static void
++grd_encode_session_x264_dispose (GObject *object)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (object);
++
++  g_assert (g_hash_table_size (encode_session_x264->pending_encodes) == 0);
++  g_assert (g_hash_table_size (encode_session_x264->bitstreams) == 0);
++
++  g_clear_pointer (&encode_session_x264->image_views, g_hash_table_unref);
++
++  G_OBJECT_CLASS (grd_encode_session_x264_parent_class)->dispose (object);
++}
++
++static void
++grd_encode_session_x264_finalize (GObject *object)
++{
++  GrdEncodeSessionX264 *encode_session_x264 =
++    GRD_ENCODE_SESSION_X264 (object);
++
++  /* The encode thread was already stopped by the parent class */
++  g_clear_pointer (&encode_session_x264->x264, x264_encoder_close);
++
++  g_clear_pointer (&encode_session_x264->aux_picture.data, g_free);
++  g_clear_pointer (&encode_session_x264->main_picture.data, g_free);
++
++  g_mutex_clear (&encode_session_x264->bitstreams_mutex);
++  g_mutex_clear (&encode_session_x264->pending_encodes_mutex);
++
++  g_clear_pointer (&encode_session_x264->bitstreams, g_hash_table_unref);
++  g_clear_pointer (&encode_session_x264->pending_encodes, g_hash_table_unref);
++
++  G_OBJECT_CLASS (grd_encode_session_x264_parent_class)->finalize (object);
++}
++
++static void
++grd_encode_session_x264_init (GrdEncodeSessionX264 *encode_session_x264)
++{
++  encode_session_x264->image_views =
++    g_hash_table_new_full (NULL, NULL, g_object_unref, NULL);
++  encode_session_x264->pending_encodes = g_hash_table_new (NULL, NULL);
++  encode_session_x264->bitstreams = g_hash_table_new (NULL, NULL);
++
++  g_mutex_init (&encode_session_x264->pending_encodes_mutex);
++  g_mutex_init (&encode_session_x264->bitstreams_mutex);
++}
++
++static void
++grd_encode_session_x264_class_init (GrdEncodeSessionX264Class *klass)
++{
++  GObjectClass *object_class = G_OBJECT_CLASS (klass);
++  GrdEncodeSessionClass *encode_session_class =
++    GRD_ENCODE_SESSION_CLASS (klass);
++
++  object_class->dispose = grd_encode_session_x264_dispose;
++  object_class->finalize = grd_encode_session_x264_finalize;
++
++  encode_session_class->get_surface_size =
++    grd_encode_session_x264_get_surface_size;
++  encode_session_class->get_image_views =
++    grd_encode_session_x264_get_image_views;
++  encode_session_class->has_pending_frames =
++    grd_encode_session_x264_has_pending_frames;
++  encode_session_class->encode_frame =
++    grd_encode_session_x264_encode_frame;
++  encode_session_class->lock_bitstream =
++    grd_encode_session_x264_lock_bitstream;
++  encode_session_class->unlock_bitstream =
++    grd_encode_session_x264_unlock_bitstream;
++}
+diff --git a/src/grd-encode-session-x264.h b/src/grd-encode-session-x264.h
+new file mode 100644
+index 0000000..3d32feb
+--- /dev/null
++++ b/src/grd-encode-session-x264.h
+@@ -0,0 +1,33 @@
++/*
++ * Copyright (C) 2026 Cong Zhang
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 2 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++#pragma once
++
++#include "grd-encode-session.h"
++#include "grd-types.h"
++
++#define GRD_TYPE_ENCODE_SESSION_X264 (grd_encode_session_x264_get_type ())
++G_DECLARE_FINAL_TYPE (GrdEncodeSessionX264, grd_encode_session_x264,
++                      GRD, ENCODE_SESSION_X264, GrdEncodeSession)
++
++GrdEncodeSessionX264 *grd_encode_session_x264_new (uint32_t   source_width,
++                                                   uint32_t   source_height,
++                                                   uint32_t   refresh_rate,
++                                                   gboolean   create_auxiliary_view,
++                                                   GError   **error);
+diff --git a/src/grd-rdp-render-context.c b/src/grd-rdp-render-context.c
+index ae01d21..a108f20 100644
+--- a/src/grd-rdp-render-context.c
++++ b/src/grd-rdp-render-context.c
+@@ -26,6 +26,7 @@
+ #include "grd-context.h"
+ #include "grd-encode-session.h"
+ #include "grd-encode-session-ca-sw.h"
++#include "grd-encode-session-x264.h"
+ #include "grd-hwaccel-vaapi.h"
+ #include "grd-image-view.h"
+ #include "grd-rdp-buffer-info.h"
+@@ -506,6 +507,91 @@ try_create_vaapi_session (GrdRdpRenderContext *render_context,
+            "size %ux%u", surface_width, surface_height);
+ }
+ 
++#ifdef HAVE_X264
++static void
++try_create_x264_encode_session (GrdRdpRenderContext *render_context,
++                                GrdRdpSurface       *rdp_surface,
++                                gboolean             download_via_egl)
++{
++  GrdSessionRdp *session_rdp =
++    grd_rdp_renderer_get_session (render_context->renderer);
++  GrdRdpDvcGraphicsPipeline *graphics_pipeline =
++    grd_session_rdp_get_graphics_pipeline (session_rdp);
++  GrdRdpSurfaceRenderer *surface_renderer =
++    grd_rdp_surface_get_surface_renderer (rdp_surface);
++  uint32_t refresh_rate =
++    grd_rdp_surface_renderer_get_refresh_rate (surface_renderer);
++  uint32_t surface_width = grd_rdp_surface_get_width (rdp_surface);
++  uint32_t surface_height = grd_rdp_surface_get_height (rdp_surface);
++  g_autoptr (GrdEncodeSessionX264) encode_session_x264 = NULL;
++  GrdRdpViewCreator *view_creator;
++  gboolean have_avc444 = FALSE;
++  gboolean have_avc420 = FALSE;
++  g_autoptr (GError) error = NULL;
++  g_autoptr (GList) image_views = NULL;
++  GList *l;
++
++  grd_rdp_dvc_graphics_pipeline_get_capabilities (graphics_pipeline,
++                                                  &have_avc444, &have_avc420);
++  if (!have_avc444 && !have_avc420)
++    return;
++
++  encode_session_x264 =
++    grd_encode_session_x264_new (surface_width, surface_height,
++                                 refresh_rate, have_avc444, &error);
++  if (!encode_session_x264)
++    {
++      g_debug ("[RDP] Could not create x264 encode session: %s",
++               error->message);
++      return;
++    }
++
++  if (download_via_egl)
++    {
++      GrdRdpViewCreatorGenGL *view_creator_gen_gl;
++
++      view_creator_gen_gl =
++        grd_rdp_view_creator_gen_gl_new (render_context,
++                                         surface_width, surface_height,
++                                         have_avc444);
++      view_creator = GRD_RDP_VIEW_CREATOR (view_creator_gen_gl);
++    }
++  else
++    {
++      GrdRdpViewCreatorGenSW *view_creator_gen_sw;
++
++      view_creator_gen_sw =
++        grd_rdp_view_creator_gen_sw_new (surface_width, surface_height,
++                                         have_avc444);
++      view_creator = GRD_RDP_VIEW_CREATOR (view_creator_gen_sw);
++
++      /* The local buffer of the view creator wraps the source buffer */
++      render_context->delay_view_finalization = TRUE;
++    }
++
++  image_views =
++    grd_encode_session_get_image_views (GRD_ENCODE_SESSION (encode_session_x264));
++  for (l = image_views; l; l = l->next)
++    {
++      GrdImageView *image_view = l->data;
++
++      g_hash_table_add (render_context->image_views, image_view);
++    }
++
++  render_context->view_creator = view_creator;
++  render_context->encode_session =
++    GRD_ENCODE_SESSION (g_steal_pointer (&encode_session_x264));
++
++  if (have_avc444)
++    render_context->codec = GRD_RDP_CODEC_AVC444v2;
++  else
++    render_context->codec = GRD_RDP_CODEC_AVC420;
++
++  g_debug ("[RDP] Created x264 encode session for surface with "
++           "size %ux%u", surface_width, surface_height);
++}
++#endif /* HAVE_X264 */
++
+ static gboolean
+ create_egl_based_rfx_progressive_encode_session (GrdRdpRenderContext  *render_context,
+                                                  GrdRdpSurface        *rdp_surface,
+@@ -529,7 +615,8 @@ create_egl_based_rfx_progressive_encode_session (GrdRdpRenderContext  *render_co
+     return FALSE;
+ 
+   view_creator_gen_gl =
+-    grd_rdp_view_creator_gen_gl_new (render_context, surface_width, surface_height);
++    grd_rdp_view_creator_gen_gl_new (render_context, surface_width, surface_height,
++                                     FALSE);
+ 
+   encode_session = GRD_ENCODE_SESSION (encode_session_ca);
+   image_views = grd_encode_session_get_image_views (encode_session);
+@@ -571,6 +658,12 @@ create_hw_accelerated_encode_session (GrdRdpRenderContext  *render_context,
+   if (render_context->encode_session)
+     return TRUE;
+ 
++#ifdef HAVE_X264
++  try_create_x264_encode_session (render_context, rdp_surface, TRUE);
++  if (render_context->encode_session)
++    return TRUE;
++#endif
++
+   return create_egl_based_rfx_progressive_encode_session (render_context,
+                                                           rdp_surface,
+                                                           error);
+@@ -599,7 +692,8 @@ create_sw_based_rfx_progressive_encode_session (GrdRdpRenderContext  *render_con
+     return FALSE;
+ 
+   view_creator_gen_sw = grd_rdp_view_creator_gen_sw_new (surface_width,
+-                                                         surface_height);
++                                                         surface_height,
++                                                         FALSE);
+ 
+   encode_session = GRD_ENCODE_SESSION (encode_session_ca);
+   image_views = grd_encode_session_get_image_views (encode_session);
+@@ -625,6 +719,12 @@ create_sw_based_encode_session (GrdRdpRenderContext  *render_context,
+                                 GrdRdpSurface        *rdp_surface,
+                                 GError              **error)
+ {
++#ifdef HAVE_X264
++  try_create_x264_encode_session (render_context, rdp_surface, FALSE);
++  if (render_context->encode_session)
++    return TRUE;
++#endif
++
+   return create_sw_based_rfx_progressive_encode_session (render_context,
+                                                          rdp_surface,
+                                                          error);
+diff --git a/src/grd-rdp-view-creator-gen-gl.c b/src/grd-rdp-view-creator-gen-gl.c
+index 4c18a88..23eab68 100644
+--- a/src/grd-rdp-view-creator-gen-gl.c
++++ b/src/grd-rdp-view-creator-gen-gl.c
+@@ -23,6 +23,7 @@
+ 
+ #include <drm_fourcc.h>
+ 
++#include "grd-avc-sw-utils.h"
+ #include "grd-context.h"
+ #include "grd-damage-detector-sw.h"
+ #include "grd-egl-thread.h"
+@@ -73,6 +74,8 @@ struct _GrdRdpViewCreatorGenGL
+ 
+   GrdDamageDetectorSw *damage_detector;
+ 
++  uint32_t *chroma_state_buffer;
++
+   GrdRdpBuffer *last_src_buffer;
+   GrdLocalBuffer *last_local_buffer;
+ 
+@@ -208,10 +211,15 @@ grd_rdp_view_creator_gen_gl_create_view (GrdRdpViewCreator  *view_creator,
+   int row_width;
+ 
+   g_assert (image_views);
+-  g_assert (!image_views->next);
+ 
+   g_assert (!view_creator_gen_gl->current_view_context);
+ 
++  /*
++   * For AVC, the frame also has an image view for the auxiliary view.
++   * Only the first image view (main view) gets the local buffer. The encode
++   * session derives the content of the auxiliary view from it.
++   */
++
+   view_context = view_context_new (view_creator_gen_gl, image_views->data,
+                                    src_buffer_new, src_buffer_old);
+   local_buffer_new = view_context->local_buffer_new;
+@@ -296,13 +304,26 @@ grd_rdp_view_creator_gen_gl_finish_view (GrdRdpViewCreator  *view_creator,
+   damage_buffer_length =
+     grd_damage_detector_sw_get_damage_buffer_length (damage_detector);
+ 
+-  return grd_rdp_render_state_new (damage_buffer, NULL, damage_buffer_length);
++  if (view_creator_gen_gl->chroma_state_buffer)
++    {
++      grd_avc_sw_compute_chroma_state (grd_local_buffer_get_buffer (local_buffer_new),
++                                       grd_local_buffer_get_buffer_stride (local_buffer_new),
++                                       view_creator_gen_gl->surface_width,
++                                       view_creator_gen_gl->surface_height,
++                                       damage_buffer,
++                                       view_creator_gen_gl->chroma_state_buffer);
++    }
++
++  return grd_rdp_render_state_new (damage_buffer,
++                                   view_creator_gen_gl->chroma_state_buffer,
++                                   damage_buffer_length);
+ }
+ 
+ GrdRdpViewCreatorGenGL *
+ grd_rdp_view_creator_gen_gl_new (GrdRdpRenderContext *render_context,
+                                  uint32_t             surface_width,
+-                                 uint32_t             surface_height)
++                                 uint32_t             surface_height,
++                                 gboolean             detect_chroma_offsets)
+ {
+   GrdRdpViewCreatorGenGL *view_creator_gen_gl;
+   uint32_t i;
+@@ -315,6 +336,17 @@ grd_rdp_view_creator_gen_gl_new (GrdRdpRenderContext *render_context,
+   view_creator_gen_gl->damage_detector =
+     grd_damage_detector_sw_new (surface_width, surface_height);
+ 
++  if (detect_chroma_offsets)
++    {
++      GrdDamageDetectorSw *damage_detector =
++        view_creator_gen_gl->damage_detector;
++      uint32_t state_buffer_length =
++        grd_damage_detector_sw_get_damage_buffer_length (damage_detector);
++
++      view_creator_gen_gl->chroma_state_buffer =
++        g_new0 (uint32_t, state_buffer_length);
++    }
++
+   for (i = 0; i < N_LOCAL_BUFFERS; ++i)
+     {
+       GrdLocalBufferCopy *local_buffer_copy;
+@@ -341,6 +373,7 @@ grd_rdp_view_creator_gen_gl_dispose (GObject *object)
+   g_assert (!view_creator_gen_gl->current_view_context);
+ 
+   g_clear_object (&view_creator_gen_gl->damage_detector);
++  g_clear_pointer (&view_creator_gen_gl->chroma_state_buffer, g_free);
+ 
+   g_clear_pointer (&view_creator_gen_gl->acquired_buffers, g_hash_table_unref);
+ 
+diff --git a/src/grd-rdp-view-creator-gen-gl.h b/src/grd-rdp-view-creator-gen-gl.h
+index 03c1b99..3dd7c12 100644
+--- a/src/grd-rdp-view-creator-gen-gl.h
++++ b/src/grd-rdp-view-creator-gen-gl.h
+@@ -29,4 +29,5 @@ G_DECLARE_FINAL_TYPE (GrdRdpViewCreatorGenGL, grd_rdp_view_creator_gen_gl,
+ 
+ GrdRdpViewCreatorGenGL *grd_rdp_view_creator_gen_gl_new (GrdRdpRenderContext *render_context,
+                                                          uint32_t             surface_width,
+-                                                         uint32_t             surface_height);
++                                                         uint32_t             surface_height,
++                                                         gboolean             detect_chroma_offsets);
+diff --git a/src/grd-rdp-view-creator-gen-sw.c b/src/grd-rdp-view-creator-gen-sw.c
+index 21a9793..b1663a7 100644
+--- a/src/grd-rdp-view-creator-gen-sw.c
++++ b/src/grd-rdp-view-creator-gen-sw.c
+@@ -21,6 +21,7 @@
+ 
+ #include "grd-rdp-view-creator-gen-sw.h"
+ 
++#include "grd-avc-sw-utils.h"
+ #include "grd-damage-detector-sw.h"
+ #include "grd-image-view-rgb.h"
+ #include "grd-local-buffer-wrapper-rdp.h"
+@@ -56,6 +57,11 @@ struct _GrdRdpViewCreatorGenSW
+ 
+   GrdDamageDetectorSw *damage_detector;
+ 
++  uint32_t surface_width;
++  uint32_t surface_height;
++
++  uint32_t *chroma_state_buffer;
++
+   GrdRdpBuffer *last_src_buffer;
+   GrdLocalBuffer *last_local_buffer;
+ 
+@@ -153,10 +159,15 @@ grd_rdp_view_creator_gen_sw_create_view (GrdRdpViewCreator  *view_creator,
+     GRD_RDP_VIEW_CREATOR_GEN_SW (view_creator);
+ 
+   g_assert (image_views);
+-  g_assert (!image_views->next);
+ 
+   g_assert (!view_creator_gen_sw->current_view_context);
+ 
++  /*
++   * For AVC, the frame also has an image view for the auxiliary view.
++   * Only the first image view (main view) gets the local buffer. The encode
++   * session derives the content of the auxiliary view from it.
++   */
++
+   view_creator_gen_sw->current_view_context =
+     view_context_new (view_creator_gen_sw, image_views->data,
+                       src_buffer_new, src_buffer_old);
+@@ -207,21 +218,47 @@ grd_rdp_view_creator_gen_sw_finish_view (GrdRdpViewCreator  *view_creator,
+   damage_buffer_length =
+     grd_damage_detector_sw_get_damage_buffer_length (damage_detector);
+ 
+-  return grd_rdp_render_state_new (damage_buffer, NULL, damage_buffer_length);
++  if (view_creator_gen_sw->chroma_state_buffer)
++    {
++      grd_avc_sw_compute_chroma_state (grd_local_buffer_get_buffer (local_buffer_new),
++                                       grd_local_buffer_get_buffer_stride (local_buffer_new),
++                                       view_creator_gen_sw->surface_width,
++                                       view_creator_gen_sw->surface_height,
++                                       damage_buffer,
++                                       view_creator_gen_sw->chroma_state_buffer);
++    }
++
++  return grd_rdp_render_state_new (damage_buffer,
++                                   view_creator_gen_sw->chroma_state_buffer,
++                                   damage_buffer_length);
+ }
+ 
+ GrdRdpViewCreatorGenSW *
+ grd_rdp_view_creator_gen_sw_new (uint32_t surface_width,
+-                                 uint32_t surface_height)
++                                 uint32_t surface_height,
++                                 gboolean detect_chroma_offsets)
+ {
+   GrdRdpViewCreatorGenSW *view_creator_gen_sw;
+   uint32_t i;
+ 
+   view_creator_gen_sw = g_object_new (GRD_TYPE_RDP_VIEW_CREATOR_GEN_SW, NULL);
++  view_creator_gen_sw->surface_width = surface_width;
++  view_creator_gen_sw->surface_height = surface_height;
+ 
+   view_creator_gen_sw->damage_detector =
+     grd_damage_detector_sw_new (surface_width, surface_height);
+ 
++  if (detect_chroma_offsets)
++    {
++      GrdDamageDetectorSw *damage_detector =
++        view_creator_gen_sw->damage_detector;
++      uint32_t state_buffer_length =
++        grd_damage_detector_sw_get_damage_buffer_length (damage_detector);
++
++      view_creator_gen_sw->chroma_state_buffer =
++        g_new0 (uint32_t, state_buffer_length);
++    }
++
+   for (i = 0; i < N_LOCAL_BUFFERS; ++i)
+     {
+       view_creator_gen_sw->local_buffers[i] =
+@@ -244,6 +281,7 @@ grd_rdp_view_creator_gen_sw_dispose (GObject *object)
+   g_assert (!view_creator_gen_sw->current_view_context);
+ 
+   g_clear_object (&view_creator_gen_sw->damage_detector);
++  g_clear_pointer (&view_creator_gen_sw->chroma_state_buffer, g_free);
+ 
+   g_clear_pointer (&view_creator_gen_sw->acquired_buffers, g_hash_table_unref);
+ 
+diff --git a/src/grd-rdp-view-creator-gen-sw.h b/src/grd-rdp-view-creator-gen-sw.h
+index 18f1118..4fbdb66 100644
+--- a/src/grd-rdp-view-creator-gen-sw.h
++++ b/src/grd-rdp-view-creator-gen-sw.h
+@@ -28,4 +28,5 @@ G_DECLARE_FINAL_TYPE (GrdRdpViewCreatorGenSW, grd_rdp_view_creator_gen_sw,
+                       GRD, RDP_VIEW_CREATOR_GEN_SW, GrdRdpViewCreator)
+ 
+ GrdRdpViewCreatorGenSW *grd_rdp_view_creator_gen_sw_new (uint32_t surface_width,
+-                                                         uint32_t surface_height);
++                                                         uint32_t surface_height,
++                                                         gboolean detect_chroma_offsets);
+diff --git a/src/meson.build b/src/meson.build
+index dbf3529..7e689df 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -88,6 +88,8 @@ if have_rdp
+   daemon_sources += files([
+     'grd-avc-frame-info.c',
+     'grd-avc-frame-info.h',
++    'grd-avc-sw-utils.c',
++    'grd-avc-sw-utils.h',
+     'grd-bitstream.c',
+     'grd-bitstream.h',
+     'grd-clipboard-rdp.c',
+@@ -282,6 +284,17 @@ if have_rdp
+     vulkan_dep,
+     winpr_dep,
+   ]
++
++  if x264_dep.found()
++    daemon_sources += files([
++      'grd-encode-session-x264.c',
++      'grd-encode-session-x264.h',
++    ])
++
++    deps += [
++      x264_dep,
++    ]
++  endif
+ endif
+ 
+ if have_vnc

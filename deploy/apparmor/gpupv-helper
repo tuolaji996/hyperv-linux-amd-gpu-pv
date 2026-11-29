@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# AppArmor profile for the gpupv hardware AVC helper wrapper (helper-ns.sh) in the user-level snapshots.
+# Purpose: Ubuntu sets kernel.apparmor_restrict_unprivileged_userns=1, which denies the wrapper's
+# `unshare -Urm` + bind mount when it runs under systemd --user (as a child of
+# gnome-remote-desktop-headless.service). This profile only gives the wrapper (and what it execs:
+# unshare, sh, grd-vaenc-next) a name and the `userns` permission, exactly like Ubuntu's own
+# profiles for chrome, code, etc. It does not confine anything else.
+# Install (root):  replace @HOME@ below with the home directory of the account that runs the service, e.g.
+#                  sed "s|@HOME@|$HOME|" gpupv-helper > /tmp/gpupv-helper
+#                  sudo install -m 644 /tmp/gpupv-helper /etc/apparmor.d/gpupv-helper
+#                  sudo apparmor_parser -r /etc/apparmor.d/gpupv-helper
+# Remove (root):   sudo apparmor_parser -R /etc/apparmor.d/gpupv-helper && sudo rm /etc/apparmor.d/gpupv-helper
+# Trade-off: the attachment path is in the user's home directory (user-writable); whoever can write there
+# can obtain unprivileged user namespaces, i.e. the same as before Ubuntu introduced the restriction,
+# but only for that path.
+
+abi <abi/5.0>,
+include <tunables/global>
+
+profile gpupv-helper @HOME@/.local/lib/gpupv/*/helper/helper-ns.sh flags=(unconfined) {
+  userns,
+
+  include if exists <local/gpupv-helper>
+}

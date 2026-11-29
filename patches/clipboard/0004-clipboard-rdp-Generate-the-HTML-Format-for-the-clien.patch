@@ -1,0 +1,153 @@
+From ed4211c556fb47dc9945e731e21d77b3ce3fb573 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 05:15:56 +0000
+Subject: [PATCH 04/10] clipboard-rdp: Generate the HTML Format for the client
+ ourselves
+
+WinPR 3.x cannot convert text/html to "HTML Format" (CF_HTML): its
+synthesizer checks the destination format against text/html after it
+already required it to be "HTML Format", so it always returns NULL
+(fixed in FreeRDP master after 3.33.1). As a result, every request for
+"HTML Format" by a Windows client, as Office, browsers or the clipboard
+history do it, was answered with CB_RESPONSE_FAIL.
+
+Build the CF_HTML header and the fragment markers directly instead. The
+other direction ("HTML Format" to text/html) keeps using WinPR, which
+works.
+---
+ src/grd-clipboard-rdp.c | 115 +++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 114 insertions(+), 1 deletion(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index a10b95e..e47a6f8 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -835,6 +835,110 @@ serialize_file_list (FILEDESCRIPTORW  *files,
+   Stream_Free (s, FALSE);
+ }
+ 
++/**
++ * Wraps HTML from the server clipboard into the Windows "HTML Format"
++ * (CF_HTML): a header with byte offsets, followed by the HTML with fragment
++ * markers. WinPR 3.x cannot be used for this direction, as its text/html to
++ * "HTML Format" synthesizer always fails (FreeRDP <= 3.33).
++ */
++static uint8_t *
++build_cf_html (const uint8_t *src_data,
++               uint32_t       src_size,
++               uint32_t      *dst_size)
++{
++  const char *header_format = "Version:0.9\r\n"
++                              "StartHTML:%010u\r\n"
++                              "EndHTML:%010u\r\n"
++                              "StartFragment:%010u\r\n"
++                              "EndFragment:%010u\r\n";
++  g_autofree char *html = NULL;
++  g_autofree char *header = NULL;
++  const char *body_start = NULL;
++  const char *body_end = NULL;
++  const char *prefix;
++  const char *suffix;
++  size_t html_len;
++  size_t header_len;
++  size_t start_fragment;
++  size_t end_fragment;
++  GString *cf_html;
++
++  *dst_size = 0;
++
++  /* Some applications provide text/html as UTF-16 with BOM */
++  if (src_size >= 2 && src_data[0] == 0xFF && src_data[1] == 0xFE)
++    html = g_utf16_to_utf8 ((const gunichar2 *) (src_data + 2),
++                            (src_size - 2) / 2, NULL, NULL, NULL);
++  else
++    html = g_strndup ((const char *) src_data, src_size);
++  if (!html)
++    return NULL;
++
++  html_len = strlen (html);
++  if (html_len == 0 || html_len > UINT32_MAX / 2)
++    return NULL;
++
++  body_start = g_strstr_len (html, -1, "<body");
++  if (!body_start)
++    body_start = g_strstr_len (html, -1, "<BODY");
++  if (body_start)
++    body_start = strchr (body_start, '>');
++  if (body_start)
++    {
++      ++body_start;
++      body_end = g_strrstr (body_start, "</body");
++      if (!body_end)
++        body_end = g_strrstr (body_start, "</BODY");
++    }
++  if (!body_start || !body_end)
++    {
++      body_start = body_end = NULL;
++      prefix = "<html><body>\r\n<!--StartFragment-->";
++      suffix = "<!--EndFragment-->\r\n</body></html>";
++    }
++  else
++    {
++      prefix = "<!--StartFragment-->";
++      suffix = "<!--EndFragment-->";
++    }
++
++  header = g_strdup_printf (header_format, 0, 0, 0, 0);
++  header_len = strlen (header);
++  cf_html = g_string_sized_new (header_len + html_len + 128);
++
++  if (body_start)
++    {
++      g_string_append_len (cf_html, html, body_start - html);
++      g_string_append (cf_html, prefix);
++      start_fragment = header_len + cf_html->len;
++      g_string_append_len (cf_html, body_start, body_end - body_start);
++      end_fragment = header_len + cf_html->len;
++      g_string_append (cf_html, suffix);
++      g_string_append (cf_html, body_end);
++    }
++  else
++    {
++      g_string_append (cf_html, prefix);
++      start_fragment = header_len + cf_html->len;
++      g_string_append (cf_html, html);
++      end_fragment = header_len + cf_html->len;
++      g_string_append (cf_html, suffix);
++    }
++
++  g_free (header);
++  header = g_strdup_printf (header_format, (unsigned int) header_len,
++                           (unsigned int) (header_len + cf_html->len),
++                           (unsigned int) start_fragment,
++                           (unsigned int) end_fragment);
++  g_assert (strlen (header) == header_len);
++  g_string_prepend (cf_html, header);
++
++  /* Include the NUL terminator */
++  *dst_size = cf_html->len + 1;
++
++  return (uint8_t *) g_string_free (cf_html, FALSE);
++}
++
+ static void
+ grd_clipboard_rdp_submit_requested_server_content (GrdClipboard *clipboard,
+                                                    uint8_t      *src_data,
+@@ -858,7 +962,16 @@ grd_clipboard_rdp_submit_requested_server_content (GrdClipboard *clipboard,
+ 
+   if (src_data)
+     {
+-      if (request_context->needs_conversion)
++      if (mime_type == GRD_MIME_TYPE_TEXT_HTML)
++        {
++          dst_data = build_cf_html (src_data, src_size, &dst_size);
++          if (!dst_data)
++            {
++              g_warning ("[RDP.CLIPRDR] Converting clipboard content for "
++                         "client failed: Invalid HTML data");
++            }
++        }
++      else if (request_context->needs_conversion)
+         {
+           if (request_context->needs_null_terminator)
+             {

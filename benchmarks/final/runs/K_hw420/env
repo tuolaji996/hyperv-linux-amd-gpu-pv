@@ -1,0 +1,5 @@
+MOTION=6
+GRD_ENV=GRD_AVC_HW_AVC420=1
+GRD_BIN=<dev-tree>/combined/build/src/gnome-remote-desktop-daemon
+HELPER=$GPUPV_WORK/helper-next/helper-bwrap.sh
+RES=1920x1080

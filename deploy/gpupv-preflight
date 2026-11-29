@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# gpupv-preflight: ExecStartPre= of the gpupv drop-in (60-gpupv.conf). Lives inside the snapshot
+# (<snapshot>/libexec/), so a deleted snapshot also fails the start (203/EXEC).
+# Exit != 0 fails the start fast -> Restart=on-failure -> start limit -> OnFailure=gpupv-auto-rollback.service.
+# Environment comes from EnvironmentFile=~/.config/gpupv/encoder.conf.
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+fail() { echo "gpupv-preflight: FAIL: $*" >&2; exit 1; }
+warn() { echo "gpupv-preflight: WARNING: $*" >&2; }
+
+if [ "${GPUPV_TEST_FAIL_PREFLIGHT:-0}" = 1 ]; then
+  fail "GPUPV_TEST_FAIL_PREFLIGHT=1 in encoder.conf (deliberate crash-loop test)"
+fi
+daemon=$root/bin/gnome-remote-desktop-daemon
+[ -x "$daemon" ] || fail "$daemon missing or not executable"
+
+case ${GPUPV_MODE:-} in
+  avc444|avc420)
+    h=${GRD_AVC_HW_HELPER:-}
+    [ -n "$h" ] || fail "GRD_AVC_HW_HELPER not set for mode $GPUPV_MODE"
+    [ -x "$h" ] || fail "helper wrapper $h missing or not executable"
+    hd=$(dirname "$(readlink -f "$h")")
+    [ -x "$hd/grd-vaenc-next" ] || fail "helper binary $hd/grd-vaenc-next missing or not executable"
+    [ -r "$hd/helper-ns.conf" ] || fail "$hd/helper-ns.conf missing"
+    # The checks below only warn: the daemon falls back to x264 per session if the helper cannot run.
+    amd=$(sed -n 's/^AMD_SO_DIR=//p' "$hd/helper-ns.conf" | tail -n 1)
+    for so in amdxc64.so libamdenc64.so; do   # AMD_SO_DIR is mounted over the driver-store dir: needs both
+      [ -f "$amd/$so" ] || warn "AMD_SO_DIR=$amd lacks $so (it must contain both amdxc64.so and libamdenc64.so; sessions will fall back to x264)"
+    done
+    { [ -r /dev/dxg ] && [ -w /dev/dxg ]; } || warn "/dev/dxg not accessible (sessions will fall back to x264)"
+    rn=${GRD_AVC_HW_RENDER_NODE:-/dev/dri/renderD128}
+    { [ -r "$rn" ] && [ -w "$rn" ]; } || warn "$rn not accessible (sessions will fall back to x264)"
+    NEXT_HELPER_BIN=/bin/true "$h" </dev/null >/dev/null 2>&1 || \
+      warn "helper wrapper $(basename "$h") fails in this service context (namespace/bind mount; sessions will fall back to x264)"
+    ;;
+  software) ;;
+  *) fail "unknown GPUPV_MODE='${GPUPV_MODE:-}' in encoder.conf" ;;
+esac
+echo "gpupv-preflight: OK (mode=$GPUPV_MODE, snapshot=$(basename "$root"))"
+exit 0

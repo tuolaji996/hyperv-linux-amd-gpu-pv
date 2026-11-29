@@ -1,0 +1,141 @@
+From 2410b543e6df3537f6cb3a7c8f7146849b69576f Mon Sep 17 00:00:00 2001
+From: Cong Zhang <congzhangzh@gmail.com>
+Date: Sun, 04 Oct 2026 16:16:41 +0000
+Subject: [PATCH 03/10] clipboard-rdp: Send only the last of quick server
+ clipboard changes
+
+Files sets the clipboard twice for one copy operation: first with the
+text of the paths, then with the files. Both changes were sent to the
+client as format lists, a few milliseconds apart. A Windows client
+requests the data of the first list right away, which failed as the
+second list was already pending, and the file list often did not end
+up on the Windows clipboard: Paste stayed disabled in Explorer until a
+later copy.
+
+Wait 50 ms after a server clipboard change and only send the last
+change in that time. Drop it if the client copies something in the
+meantime.
+
+Backport of upstream MR !440 (open at time of backport), commit
+84e5aa21ccc94f4fc0acc9b178a4bb6421a15a55.
+---
+ src/grd-clipboard-rdp.c | 50 ++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 44 insertions(+), 6 deletions(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index 3989635..a10b95e 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -29,6 +29,12 @@
+ 
+ #define CLIPRDR_FILEDESCRIPTOR_SIZE (4 + 32 + 4 + 16 + 8 + 4 + 4 + 520)
+ #define MAX_WAIT_TIME_MS 4000
++/*
++ * Applications may change the clipboard several times in a row for one copy
++ * operation, e.g. Files first offers the text and then the files. Only send
++ * the last of these changes to the client.
++ */
++#define SERVER_FORMAT_LIST_DELAY_MS 50
+ 
+ /* Format strings of formats with dynamically assigned ids */
+ #define GRD_CFSTR_MIME_HTML "HTML Format"
+@@ -103,6 +109,7 @@ struct _GrdClipboardRdp
+   GHashTable *allowed_server_formats;
+   GList *pending_server_formats;
+   GList *queued_server_formats;
++  GList *latest_server_formats;
+   gboolean server_file_contents_requests_allowed;
+   uint16_t format_list_response_msg_flags;
+ 
+@@ -135,6 +142,7 @@ struct _GrdClipboardRdp
+   unsigned int client_format_data_response_id;
+ 
+   unsigned int pending_server_formats_drop_id;
++  unsigned int latest_server_formats_send_id;
+   unsigned int client_request_abort_id;
+ 
+   GCond completion_cond;
+@@ -392,15 +400,18 @@ drop_pending_server_formats (gpointer user_data)
+   return G_SOURCE_REMOVE;
+ }
+ 
+-static void
+-grd_clipboard_rdp_update_client_mime_type_list (GrdClipboard *clipboard,
+-                                                GList        *mime_type_list)
++static gboolean
++send_latest_server_formats (gpointer user_data)
+ {
+-  GrdClipboardRdp *clipboard_rdp = GRD_CLIPBOARD_RDP (clipboard);
++  GrdClipboardRdp *clipboard_rdp = user_data;
++  GList *mime_type_list;
++
++  clipboard_rdp->latest_server_formats_send_id = 0;
++  mime_type_list = g_steal_pointer (&clipboard_rdp->latest_server_formats);
+ 
+   remove_duplicated_clipboard_mime_types (clipboard_rdp, &mime_type_list);
+   if (!mime_type_list)
+-    return;
++    return G_SOURCE_REMOVE;
+ 
+   if (clipboard_rdp->pending_server_formats)
+     {
+@@ -417,10 +428,31 @@ grd_clipboard_rdp_update_client_mime_type_list (GrdClipboard *clipboard,
+             g_timeout_add (MAX_WAIT_TIME_MS, drop_pending_server_formats, clipboard_rdp);
+         }
+ 
+-      return;
++      return G_SOURCE_REMOVE;
+     }
+ 
+   send_mime_type_list (clipboard_rdp, mime_type_list);
++
++  return G_SOURCE_REMOVE;
++}
++
++static void
++grd_clipboard_rdp_update_client_mime_type_list (GrdClipboard *clipboard,
++                                                GList        *mime_type_list)
++{
++  GrdClipboardRdp *clipboard_rdp = GRD_CLIPBOARD_RDP (clipboard);
++
++  if (clipboard_rdp->latest_server_formats)
++    g_debug ("[RDP.CLIPRDR] Replacing unsent server FormatList");
++  g_clear_pointer (&clipboard_rdp->latest_server_formats, g_list_free);
++  clipboard_rdp->latest_server_formats = mime_type_list;
++
++  if (!clipboard_rdp->latest_server_formats_send_id)
++    {
++      clipboard_rdp->latest_server_formats_send_id =
++        g_timeout_add (SERVER_FORMAT_LIST_DELAY_MS, send_latest_server_formats,
++                       clipboard_rdp);
++    }
+ }
+ 
+ void
+@@ -998,6 +1030,10 @@ update_server_format_list (gpointer user_data)
+   GrdMimeTypeTable *mime_type_table;
+   GList *l;
+ 
++  /* The client copied something newer than a server change not sent yet */
++  g_clear_handle_id (&clipboard_rdp->latest_server_formats_send_id, g_source_remove);
++  g_clear_pointer (&clipboard_rdp->latest_server_formats, g_list_free);
++
+   mime_type_tables = g_steal_pointer (&update_context->mime_type_tables);
+   for (l = mime_type_tables; l; l = l->next)
+     {
+@@ -2543,6 +2579,7 @@ grd_clipboard_rdp_dispose (GObject *object)
+   g_assert (!clipboard_rdp->clipboard_retrieval_context.entry);
+ 
+   g_clear_pointer (&clipboard_rdp->format_data_request_context, g_free);
++  g_clear_pointer (&clipboard_rdp->latest_server_formats, g_list_free);
+   g_clear_pointer (&clipboard_rdp->queued_server_formats, g_list_free);
+   g_clear_pointer (&clipboard_rdp->pending_server_formats, g_list_free);
+ 
+@@ -2573,6 +2610,7 @@ grd_clipboard_rdp_dispose (GObject *object)
+   g_clear_pointer (&clipboard_rdp->cliprdr_context, cliprdr_server_context_free);
+ 
+   g_clear_handle_id (&clipboard_rdp->pending_server_formats_drop_id, g_source_remove);
++  g_clear_handle_id (&clipboard_rdp->latest_server_formats_send_id, g_source_remove);
+   g_clear_handle_id (&clipboard_rdp->client_request_abort_id, g_source_remove);
+   g_clear_handle_id (&clipboard_rdp->clipboard_retrieval_id, g_source_remove);
+   g_clear_handle_id (&clipboard_rdp->clipboard_destruction_id, g_source_remove);

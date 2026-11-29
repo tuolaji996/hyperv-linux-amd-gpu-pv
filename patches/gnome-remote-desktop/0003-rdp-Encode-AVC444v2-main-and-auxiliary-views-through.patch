@@ -1,0 +1,392 @@
+From f4829e830a8d599b3814fa3c500254b07f01b799 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 23:44:28 +0000
+Subject: [PATCH 03/16] rdp: Encode AVC444v2 main and auxiliary views through
+ the hardware helper
+
+Allow AVC444v2 sessions with the hardware helper. The shared memory
+block holds the main picture, directly followed by the auxiliary
+picture; the helper is told the number of pictures on its command line,
+and a request flag selects the view to encode. A new helper is only
+(re)started for a main view, since its first frame is an IDR frame and
+the client should never have to resynchronize on an auxiliary view.
+
+GRD_AVC_HW_AVC420=1 limits sessions to AVC420, for A/B comparisons.
+
+Encode latency percentiles are logged per encoder when the session
+closes, and the session summary counts auxiliary views and their bytes
+separately.
+
+---
+ src/grd-encode-session-x264.c | 196 +++++++++++++++++++++++++++-------
+ src/grd-encode-session-x264.h |   2 +
+ src/grd-rdp-render-context.c  |   4 +-
+ 3 files changed, 163 insertions(+), 39 deletions(-)
+
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index 74931bf..495f261 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -71,6 +71,9 @@
+ #define HW_HELPER_MAX_FAILURES 5
+ #define HW_HELPER_HEALTHY_FRAMES 5000
+ #define HW_HELPER_MAX_FRAME_SIZE (64 * 1024 * 1024)
++#define HW_HELPER_REQUEST_FLAG_AUX_VIEW (1 << 1)
++#define HW_HELPER_AVC420_ENV "GRD_AVC_HW_AVC420"
++#define MAX_LATENCY_SAMPLES (1 << 20)
+ 
+ typedef struct
+ {
+@@ -130,6 +133,14 @@ struct _GrdEncodeSessionX264
+   int64_t hw_retry_time_us;
+   uint64_t hw_n_frames;
+   uint64_t hw_n_frames_at_start;
++  uint64_t hw_n_aux_frames;
++  uint64_t sw_n_aux_frames;
++  uint64_t hw_n_bytes;
++  uint64_t hw_n_aux_bytes;
++  uint64_t sw_n_bytes;
++  gboolean pictures_shared;
++  GArray *hw_latencies_us;
++  GArray *sw_latencies_us;
+   uint64_t sw_n_frames;
+   gboolean x264_needs_idr;
+ 
+@@ -231,6 +242,44 @@ update_pictures (GrdEncodeSessionX264 *encode_session_x264,
+   return VIEW_TYPE_MAIN;
+ }
+ 
++static void
++record_latency (GArray  *latencies_us,
++                int64_t  start_us)
++{
++  uint32_t latency_us = (uint32_t) (g_get_monotonic_time () - start_us);
++
++  if (latencies_us->len < MAX_LATENCY_SAMPLES)
++    g_array_append_val (latencies_us, latency_us);
++}
++
++static int
++compare_uint32 (gconstpointer a,
++                gconstpointer b)
++{
++  uint32_t va = *(const uint32_t *) a;
++  uint32_t vb = *(const uint32_t *) b;
++
++  return va < vb ? -1 : va > vb;
++}
++
++static void
++log_latencies (const char *name,
++               GArray     *latencies_us)
++{
++  uint32_t n = latencies_us->len;
++
++  if (n == 0)
++    return;
++
++  g_array_sort (latencies_us, compare_uint32);
++  g_message ("[RDP] AVC %s encode latency over %u frames: median %.2f ms, "
++             "p95 %.2f ms, p99 %.2f ms, max %.2f ms", name, n,
++             g_array_index (latencies_us, uint32_t, n / 2) / 1000.0,
++             g_array_index (latencies_us, uint32_t, (uint64_t) n * 95 / 100) / 1000.0,
++             g_array_index (latencies_us, uint32_t, (uint64_t) n * 99 / 100) / 1000.0,
++             g_array_index (latencies_us, uint32_t, n - 1) / 1000.0);
++}
++
+ static GrdBitstream *
+ wrap_bitstream (GrdEncodeSessionX264 *encode_session_x264,
+                 uint8_t              *data,
+@@ -367,7 +416,7 @@ hw_helper_start (GrdEncodeSessionX264 *encode_session_x264)
+   g_autofree char *fps_str = NULL;
+   g_autofree char *qp_str = NULL;
+   const char *render_node;
+-  char *argv[7];
++  char *argv[8];
+   HwHelperResponse response = {};
+   int sv[2];
+   pid_t pid;
+@@ -389,7 +438,8 @@ hw_helper_start (GrdEncodeSessionX264 *encode_session_x264)
+   argv[3] = fps_str;
+   argv[4] = qp_str;
+   argv[5] = (char *) render_node;
+-  argv[6] = NULL;
++  argv[6] = encode_session_x264->aux_picture.data ? "2" : "1";
++  argv[7] = NULL;
+ 
+   /* These variables must only ever be set for the helper, never for g-r-d */
+   envp = g_get_environ ();
+@@ -439,9 +489,13 @@ hw_helper_start (GrdEncodeSessionX264 *encode_session_x264)
+ }
+ 
+ static GrdBitstream *
+-hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264)
++hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
++                          gboolean              is_aux_view)
+ {
+-  HwHelperRequest request = { .magic = HW_HELPER_MAGIC };
++  HwHelperRequest request = {
++    .magic = HW_HELPER_MAGIC,
++    .flags = is_aux_view ? HW_HELPER_REQUEST_FLAG_AUX_VIEW : 0,
++  };
+   HwHelperResponse response = {};
+   int64_t deadline_us =
+     g_get_monotonic_time () + HW_HELPER_FRAME_TIMEOUT_US;
+@@ -475,6 +529,12 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264)
+     }
+ 
+   ++encode_session_x264->hw_n_frames;
++  encode_session_x264->hw_n_bytes += response.size;
++  if (is_aux_view)
++    {
++      ++encode_session_x264->hw_n_aux_frames;
++      encode_session_x264->hw_n_aux_bytes += response.size;
++    }
+ 
+   return wrap_bitstream (encode_session_x264, g_steal_pointer (&data),
+                          response.size, !!response.keyframe);
+@@ -493,25 +553,38 @@ encode_picture (GrdEncodeSessionX264  *encode_session_x264,
+   int frame_size;
+   uint8_t *data;
+ 
+-  if (encode_session_x264->hw_helper_path &&
+-      picture == &encode_session_x264->main_picture)
++  gboolean is_aux_view = picture == &encode_session_x264->aux_picture;
++  int64_t start_us = g_get_monotonic_time ();
++
++  if (encode_session_x264->hw_helper_path)
+     {
+-      if (!encode_session_x264->hw_active &&
++      /*
++       * A new helper always starts with an IDR frame. Only (re)start it for
++       * a main view, so that the client never has to resynchronize on an
++       * auxiliary view.
++       */
++      if (!encode_session_x264->hw_active && !is_aux_view &&
+           encode_session_x264->hw_n_failures < HW_HELPER_MAX_FAILURES &&
+           g_get_monotonic_time () >= encode_session_x264->hw_retry_time_us)
+-        hw_helper_start (encode_session_x264);
++        {
++          hw_helper_start (encode_session_x264);
++          start_us = g_get_monotonic_time ();
++        }
+ 
+       if (encode_session_x264->hw_active)
+         {
+           GrdBitstream *bitstream;
+ 
+-          bitstream = hw_helper_encode_picture (encode_session_x264);
++          bitstream = hw_helper_encode_picture (encode_session_x264,
++                                                is_aux_view);
+           if (bitstream)
+             {
++              record_latency (encode_session_x264->hw_latencies_us, start_us);
+               /* The decoder state no longer matches the x264 encoder */
+               encode_session_x264->x264_needs_idr = TRUE;
+               return bitstream;
+             }
++          start_us = g_get_monotonic_time ();
+         }
+     }
+ 
+@@ -548,6 +621,10 @@ encode_picture (GrdEncodeSessionX264  *encode_session_x264,
+   /* All NAL units are stored sequentially in memory */
+   data = g_memdup2 (nals[0].p_payload, frame_size);
+   ++encode_session_x264->sw_n_frames;
++  encode_session_x264->sw_n_bytes += frame_size;
++  if (is_aux_view)
++    ++encode_session_x264->sw_n_aux_frames;
++  record_latency (encode_session_x264->sw_latencies_us, start_us);
+ 
+   return wrap_bitstream (encode_session_x264, data, frame_size,
+                          !!pic_out.b_keyframe);
+@@ -635,14 +712,33 @@ nv12_picture_init (NV12Picture *picture,
+   nv12_view->uv_stride = surface_width;
+ }
+ 
+-static gboolean
+-nv12_picture_init_shared (GrdEncodeSessionX264 *encode_session_x264,
+-                          NV12Picture          *picture,
+-                          uint32_t              surface_width,
+-                          uint32_t              surface_height)
++static void
++nv12_picture_set_data (NV12Picture *picture,
++                       uint8_t     *data,
++                       uint32_t     surface_width,
++                       uint32_t     surface_height)
+ {
+   GrdAvcSwNV12View *nv12_view = &picture->nv12_view;
+-  size_t size = (size_t) surface_width * surface_height * 3 / 2;
++
++  picture->data = data;
++  nv12_view->y_plane = picture->data;
++  nv12_view->uv_plane = picture->data + surface_width * surface_height;
++  nv12_view->y_stride = surface_width;
++  nv12_view->uv_stride = surface_width;
++}
++
++/*
++ * One shared memory block holds the main picture, directly followed by the
++ * auxiliary picture (if any). The helper maps the same block.
++ */
++static gboolean
++nv12_pictures_init_shared (GrdEncodeSessionX264 *encode_session_x264,
++                           gboolean              create_auxiliary_view,
++                           uint32_t              surface_width,
++                           uint32_t              surface_height)
++{
++  size_t picture_size = (size_t) surface_width * surface_height * 3 / 2;
++  size_t size = picture_size * (create_auxiliary_view ? 2 : 1);
+   void *data;
+   int fd;
+ 
+@@ -663,12 +759,14 @@ nv12_picture_init_shared (GrdEncodeSessionX264 *encode_session_x264,
+ 
+   encode_session_x264->hw_shm_fd = fd;
+   encode_session_x264->hw_shm_size = size;
++  encode_session_x264->pictures_shared = TRUE;
+ 
+-  picture->data = data;
+-  nv12_view->y_plane = picture->data;
+-  nv12_view->uv_plane = picture->data + surface_width * surface_height;
+-  nv12_view->y_stride = surface_width;
+-  nv12_view->uv_stride = surface_width;
++  nv12_picture_set_data (&encode_session_x264->main_picture, data,
++                         surface_width, surface_height);
++  if (create_auxiliary_view)
++    nv12_picture_set_data (&encode_session_x264->aux_picture,
++                           (uint8_t *) data + picture_size,
++                           surface_width, surface_height);
+ 
+   return TRUE;
+ }
+@@ -682,14 +780,21 @@ init_pictures (GrdEncodeSessionX264 *encode_session_x264,
+   GrdAvcSwNV12View *aux_view = NULL;
+ 
+   if (encode_session_x264->hw_helper_path &&
+-      !nv12_picture_init_shared (encode_session_x264,
+-                                 &encode_session_x264->main_picture,
+-                                 surface_width, surface_height))
++      !nv12_pictures_init_shared (encode_session_x264, create_auxiliary_view,
++                                  surface_width, surface_height))
+     g_clear_pointer (&encode_session_x264->hw_helper_path, g_free);
+ 
+-  if (!encode_session_x264->hw_helper_path)
+-    nv12_picture_init (&encode_session_x264->main_picture,
+-                       surface_width, surface_height);
++  if (encode_session_x264->pictures_shared)
++    {
++      if (create_auxiliary_view)
++        aux_view = &encode_session_x264->aux_picture.nv12_view;
++      grd_avc_sw_init_views (&encode_session_x264->main_picture.nv12_view,
++                             aux_view, surface_height);
++      return;
++    }
++
++  nv12_picture_init (&encode_session_x264->main_picture,
++                     surface_width, surface_height);
+ 
+   if (create_auxiliary_view)
+     {
+@@ -785,6 +890,13 @@ create_encoder (GrdEncodeSessionX264  *encode_session_x264,
+   return TRUE;
+ }
+ 
++gboolean
++grd_encode_session_x264_wants_avc420_only (void)
++{
++  return grd_encode_session_x264_wants_hw_helper () &&
++         g_strcmp0 (g_getenv (HW_HELPER_AVC420_ENV), "1") == 0;
++}
++
+ gboolean
+ grd_encode_session_x264_wants_hw_helper (void)
+ {
+@@ -814,11 +926,7 @@ grd_encode_session_x264_new (uint32_t   source_width,
+   encode_session_x264->refresh_rate = refresh_rate;
+ 
+   if (grd_encode_session_x264_wants_hw_helper ())
+-    {
+-      /* The hardware encoder only provides a single reference frame */
+-      g_assert (!create_auxiliary_view);
+-      encode_session_x264->hw_helper_path = g_strdup (g_getenv (HW_HELPER_ENV));
+-    }
++    encode_session_x264->hw_helper_path = g_strdup (g_getenv (HW_HELPER_ENV));
+ 
+   init_pictures (encode_session_x264, create_auxiliary_view);
+ 
+@@ -853,12 +961,23 @@ grd_encode_session_x264_finalize (GObject *object)
+     GRD_ENCODE_SESSION_X264 (object);
+ 
+   /* The encode thread was already stopped by the parent class */
+-  if (encode_session_x264->hw_helper_path || encode_session_x264->hw_n_frames)
+-    g_message ("[RDP] AVC encode session closed: %" G_GUINT64_FORMAT
+-               " hardware frames, %" G_GUINT64_FORMAT " x264 frames, %u "
+-               "helper failures", encode_session_x264->hw_n_frames,
+-               encode_session_x264->sw_n_frames,
+-               encode_session_x264->hw_n_failures);
++  g_message ("[RDP] AVC encode session closed (%s): hardware %" G_GUINT64_FORMAT
++             " frames (%" G_GUINT64_FORMAT " aux), %" G_GUINT64_FORMAT " kB (%"
++             G_GUINT64_FORMAT " kB aux); x264 %" G_GUINT64_FORMAT " frames (%"
++             G_GUINT64_FORMAT " aux), %" G_GUINT64_FORMAT " kB; %u helper failures",
++             encode_session_x264->aux_picture.data ? "AVC444v2" : "AVC420",
++             encode_session_x264->hw_n_frames,
++             encode_session_x264->hw_n_aux_frames,
++             encode_session_x264->hw_n_bytes / 1000,
++             encode_session_x264->hw_n_aux_bytes / 1000,
++             encode_session_x264->sw_n_frames,
++             encode_session_x264->sw_n_aux_frames,
++             encode_session_x264->sw_n_bytes / 1000,
++             encode_session_x264->hw_n_failures);
++  log_latencies ("hardware", encode_session_x264->hw_latencies_us);
++  log_latencies ("x264", encode_session_x264->sw_latencies_us);
++  g_clear_pointer (&encode_session_x264->hw_latencies_us, g_array_unref);
++  g_clear_pointer (&encode_session_x264->sw_latencies_us, g_array_unref);
+   hw_helper_stop (encode_session_x264);
+   g_clear_pointer (&encode_session_x264->hw_helper_path, g_free);
+   if (encode_session_x264->hw_shm_fd >= 0)
+@@ -866,6 +985,7 @@ grd_encode_session_x264_finalize (GObject *object)
+       munmap (encode_session_x264->main_picture.data,
+               encode_session_x264->hw_shm_size);
+       encode_session_x264->main_picture.data = NULL;
++      encode_session_x264->aux_picture.data = NULL;
+       close (encode_session_x264->hw_shm_fd);
+       encode_session_x264->hw_shm_fd = -1;
+     }
+@@ -892,6 +1012,8 @@ grd_encode_session_x264_init (GrdEncodeSessionX264 *encode_session_x264)
+   encode_session_x264->bitstreams = g_hash_table_new (NULL, NULL);
+   encode_session_x264->hw_shm_fd = -1;
+   encode_session_x264->hw_sock = -1;
++  encode_session_x264->hw_latencies_us = g_array_new (FALSE, FALSE, sizeof (uint32_t));
++  encode_session_x264->sw_latencies_us = g_array_new (FALSE, FALSE, sizeof (uint32_t));
+ 
+   g_mutex_init (&encode_session_x264->pending_encodes_mutex);
+   g_mutex_init (&encode_session_x264->bitstreams_mutex);
+diff --git a/src/grd-encode-session-x264.h b/src/grd-encode-session-x264.h
+index 44a33da..b1ca1f9 100644
+--- a/src/grd-encode-session-x264.h
++++ b/src/grd-encode-session-x264.h
+@@ -28,6 +28,8 @@ G_DECLARE_FINAL_TYPE (GrdEncodeSessionX264, grd_encode_session_x264,
+ 
+ gboolean grd_encode_session_x264_wants_hw_helper (void);
+ 
++gboolean grd_encode_session_x264_wants_avc420_only (void);
++
+ GrdEncodeSessionX264 *grd_encode_session_x264_new (uint32_t   source_width,
+                                                    uint32_t   source_height,
+                                                    uint32_t   refresh_rate,
+diff --git a/src/grd-rdp-render-context.c b/src/grd-rdp-render-context.c
+index 6264efe..ef327fb 100644
+--- a/src/grd-rdp-render-context.c
++++ b/src/grd-rdp-render-context.c
+@@ -536,8 +536,8 @@ try_create_x264_encode_session (GrdRdpRenderContext *render_context,
+   if (!have_avc444 && !have_avc420)
+     return;
+ 
+-  /* The hardware helper provides one reference frame: AVC420 only */
+-  if (grd_encode_session_x264_wants_hw_helper ())
++  /* Only for A/B comparisons: GRD_AVC_HW_AVC420=1 */
++  if (grd_encode_session_x264_wants_avc420_only ())
+     have_avc444 = FALSE;
+ 
+   encode_session_x264 =

@@ -1,0 +1,295 @@
+From e002cf08c972ccde72f2775642d69467b79f7524 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 01:28:44 +0000
+Subject: [PATCH 09/16] rdp: Limit AVC444 auxiliary views only while the live
+ encoder needs it
+
+The dual frame rate limit exists for the hardware helper with a single
+reference, where every view switch costs about an IDR picture. Make it
+follow the live encoder: it is active only while a single-reference helper
+encodes an AVC444 session, and off while x264 (two reference frames) or a
+helper with per-view references encodes.
+
+Count frame upgrades (auxiliary view only) as well: they cost the same view
+switches, but were not limited, so with gaps above 60 ms between frames each
+upgrade cost about an IDR picture. A frame upgrade is now deferred until the
+interval since the last auxiliary view has passed, instead of being sent
+after the fixed 60 ms delay. A dual frame only counts if it is still a dual
+frame after update_dual_frame (), which drops an auxiliary view that is not
+needed.
+---
+ src/grd-encode-session-x264.c  | 58 +++++++++++++++++++++++------
+ src/grd-encode-session-x264.h  |  2 +
+ src/grd-rdp-render-context.c   | 67 +++++++++++++++++++++++++++++-----
+ src/grd-rdp-render-context.h   |  2 +
+ src/grd-rdp-surface-renderer.c | 17 +++++++++
+ 5 files changed, 126 insertions(+), 20 deletions(-)
+
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index 93341d2..f3b1727 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -169,6 +169,12 @@ struct _GrdEncodeSessionX264
+   /* Starting; replaces hw_helper at the next main view */
+   GrdAvcHwHelper *hw_pending_helper;
+   GrdAvcHwRefScheme hw_ref_scheme;
++  /*
++   * Atomic: whether the live encoder needs the AVC444 auxiliary view rate
++   * limit (hardware helper with a single reference). Read by the render
++   * context, see grd_encode_session_x264_is_dual_frame_limit_active ().
++   */
++  int hw_limit_aux_views;
+   uint32_t hw_n_failures;
+   gboolean hw_disabled;
+   int64_t hw_retry_time_us;
+@@ -458,6 +464,32 @@ hw_helper_count_failure (GrdEncodeSessionX264 *encode_session_x264)
+   return retry_delay_us;
+ }
+ 
++/*
++ * x264 uses two reference frames for AVC444 and the per-view reference
++ * schemes of the helper keep one reference per view; only a helper with a
++ * single reference pays for view switches.
++ */
++static void
++update_aux_view_limit (GrdEncodeSessionX264 *encode_session_x264)
++{
++  GrdAvcHwHelper *helper = encode_session_x264->hw_helper;
++  gboolean limit;
++
++  limit = helper && get_n_pictures (encode_session_x264) == 2 &&
++          !grd_avc_hw_ref_scheme_has_per_view_refs (
++            grd_avc_hw_helper_get_ref_scheme (helper));
++
++  __atomic_store_n (&encode_session_x264->hw_limit_aux_views, limit,
++                    __ATOMIC_RELAXED);
++}
++
++gboolean
++grd_encode_session_x264_is_dual_frame_limit_active (GrdEncodeSessionX264 *encode_session_x264)
++{
++  return __atomic_load_n (&encode_session_x264->hw_limit_aux_views,
++                          __ATOMIC_RELAXED);
++}
++
+ static void
+ hw_helper_note_failure (GrdEncodeSessionX264  *encode_session_x264,
+                         GrdAvcHwHelper        *helper,
+@@ -590,6 +622,7 @@ hw_helper_switch_to_pending (GrdEncodeSessionX264 *encode_session_x264)
+ 
+   encode_session_x264->hw_helper = new_helper;
+   encode_session_x264->hw_pending_helper = NULL;
++  update_aux_view_limit (encode_session_x264);
+ }
+ 
+ /*
+@@ -656,6 +689,7 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
+                                  &data, &size, &is_keyframe, &error))
+     {
+       encode_session_x264->hw_helper = NULL;
++      update_aux_view_limit (encode_session_x264);
+       hw_helper_note_failure (encode_session_x264, helper, "encoding", error);
+       return NULL;
+     }
+@@ -1042,17 +1076,19 @@ get_env_uint (const char *name,
+ }
+ 
+ /*
+- * The hardware encoder has a single reference frame, which main and
+- * auxiliary views share (one DPB). When views alternate, every picture is
+- * predicted from a picture of the other view type, which costs about as much
+- * as an IDR frame (measured: 354 kB instead of 31 kB per main view at
+- * 1920x1088, scrolling text). Therefore, with the hardware helper, at most one
+- * dual frame (main + auxiliary view) is sent per interval
+- * (GRD_AVC_HW_DUAL_FRAME_INTERVAL_MS, default 1000 ms); other frames carry
+- * the main view only. Static regions thus regain full chroma within the
+- * interval even while other content keeps changing, and the frame upgrade
+- * (auxiliary view only) restores full chroma 60 ms after all changes stop.
+- * GRD_AVC_HW_DUAL_FRAMES=1 keeps upstream behaviour (no limit).
++ * With the single reference scheme, the hardware encoder keeps one reference
++ * picture, which main and auxiliary views share. A picture that follows a
++ * picture of the other view type is predicted from it, which costs about as
++ * much as an IDR picture (measured: 354 kB instead of 31 kB per main view at
++ * 1920x1088, scrolling text). Therefore, while such a helper is the live
++ * encoder, at most one frame with an auxiliary view (dual frame or frame
++ * upgrade) is sent per interval (GRD_AVC_HW_DUAL_FRAME_INTERVAL_MS, default
++ * 1000 ms); other frames carry the main view only, and a frame upgrade is
++ * deferred until the interval has passed. Static regions thus regain full
++ * chroma within about one interval even while other content keeps changing.
++ * The per-view reference schemes and x264 (two reference frames) need no
++ * limit (grd_encode_session_x264_is_dual_frame_limit_active ()).
++ * GRD_AVC_HW_DUAL_FRAMES=1 disables the limit (upstream behaviour).
+  */
+ int64_t
+ grd_encode_session_x264_get_dual_frame_interval_us (void)
+diff --git a/src/grd-encode-session-x264.h b/src/grd-encode-session-x264.h
+index 098fce9..2003667 100644
+--- a/src/grd-encode-session-x264.h
++++ b/src/grd-encode-session-x264.h
+@@ -32,6 +32,8 @@ gboolean grd_encode_session_x264_wants_avc420_only (void);
+ 
+ int64_t grd_encode_session_x264_get_dual_frame_interval_us (void);
+ 
++gboolean grd_encode_session_x264_is_dual_frame_limit_active (GrdEncodeSessionX264 *encode_session_x264);
++
+ GrdEncodeSessionX264 *grd_encode_session_x264_new (uint32_t   source_width,
+                                                    uint32_t   source_height,
+                                                    uint32_t   refresh_rate,
+diff --git a/src/grd-rdp-render-context.c b/src/grd-rdp-render-context.c
+index c103029..7585791 100644
+--- a/src/grd-rdp-render-context.c
++++ b/src/grd-rdp-render-context.c
+@@ -72,12 +72,14 @@ struct _GrdRdpRenderContext
+   uint32_t state_buffer_length;
+ 
+   /*
+-   * Minimum time between two dual frames, 0 for no limit. See
+-   * grd_encode_session_x264_get_dual_frame_interval_us ().
++   * Minimum time between two frames with an auxiliary view (dual frames and
++   * frame upgrades), 0 for no limit. Only applied while the live encoder of
++   * the session needs it, see grd_encode_session_x264_get_dual_frame_interval_us ()
++   * and is_aux_view_limit_active ().
+    */
+   int64_t dual_frame_interval_us;
+   /* Accessed atomically: written by the renderer, read by the surface renderer */
+-  int64_t last_dual_frame_us;
++  int64_t last_aux_view_us;
+ };
+ 
+ G_DEFINE_TYPE (GrdRdpRenderContext, grd_rdp_render_context, G_TYPE_OBJECT)
+@@ -118,6 +120,51 @@ grd_rdp_render_context_must_delay_view_finalization (GrdRdpRenderContext *render
+   return render_context->delay_view_finalization;
+ }
+ 
++static gboolean
++is_aux_view_limit_active (GrdRdpRenderContext *render_context)
++{
++  if (render_context->dual_frame_interval_us <= 0)
++    return FALSE;
++
++#ifdef HAVE_X264
++  if (GRD_IS_ENCODE_SESSION_X264 (render_context->encode_session))
++    {
++      GrdEncodeSessionX264 *encode_session_x264 =
++        GRD_ENCODE_SESSION_X264 (render_context->encode_session);
++
++      return grd_encode_session_x264_is_dual_frame_limit_active (encode_session_x264);
++    }
++#endif /* HAVE_X264 */
++
++  return FALSE;
++}
++
++/*
++ * Returns how much longer an auxiliary view (dual frame or frame upgrade)
++ * should be delayed, 0 if it can be sent now.
++ */
++int64_t
++grd_rdp_render_context_get_aux_view_delay_us (GrdRdpRenderContext *render_context)
++{
++  int64_t elapsed_us;
++
++  if (!is_aux_view_limit_active (render_context))
++    return 0;
++
++  elapsed_us = g_get_monotonic_time () -
++               __atomic_load_n (&render_context->last_aux_view_us,
++                                __ATOMIC_RELAXED);
++
++  return MAX (render_context->dual_frame_interval_us - elapsed_us, 0);
++}
++
++static void
++note_aux_view (GrdRdpRenderContext *render_context)
++{
++  __atomic_store_n (&render_context->last_aux_view_us, g_get_monotonic_time (),
++                    __ATOMIC_RELAXED);
++}
++
+ gboolean
+ grd_rdp_render_context_should_avoid_dual_frame (GrdRdpRenderContext *render_context)
+ {
+@@ -127,10 +174,7 @@ grd_rdp_render_context_should_avoid_dual_frame (GrdRdpRenderContext *render_cont
+ 
+   g_assert (gfx_surface);
+ 
+-  if (render_context->dual_frame_interval_us > 0 &&
+-      g_get_monotonic_time () -
+-      __atomic_load_n (&render_context->last_dual_frame_us, __ATOMIC_RELAXED) <
+-      render_context->dual_frame_interval_us)
++  if (grd_rdp_render_context_get_aux_view_delay_us (render_context) > 0)
+     return TRUE;
+ 
+   frame_controller = grd_rdp_gfx_surface_get_frame_controller (gfx_surface);
+@@ -320,9 +364,11 @@ update_avc444_render_state (GrdRdpRenderContext *render_context,
+   switch (grd_rdp_frame_get_avc_view_type (rdp_frame))
+     {
+     case GRD_RDP_FRAME_VIEW_TYPE_DUAL:
+-      __atomic_store_n (&render_context->last_dual_frame_us,
+-                        g_get_monotonic_time (), __ATOMIC_RELAXED);
+       update_dual_frame (render_context, rdp_frame, render_state);
++      /* update_dual_frame () drops the auxiliary view, when it is not needed */
++      if (grd_rdp_frame_get_avc_view_type (rdp_frame) ==
++          GRD_RDP_FRAME_VIEW_TYPE_DUAL)
++        note_aux_view (render_context);
+       break;
+     case GRD_RDP_FRAME_VIEW_TYPE_MAIN:
+       update_main_frame (render_context, rdp_frame, render_state);
+@@ -429,6 +475,9 @@ grd_rdp_render_context_fetch_progressive_render_state (GrdRdpRenderContext  *ren
+   g_assert (!g_hash_table_contains (render_context->acquired_image_views,
+                                     *image_view));
+ 
++  /* A frame upgrade consists of the auxiliary view only */
++  note_aux_view (render_context);
++
+   g_hash_table_add (render_context->acquired_image_views, *image_view);
+ 
+   g_clear_pointer (&render_context->chroma_state_buffer, g_free);
+diff --git a/src/grd-rdp-render-context.h b/src/grd-rdp-render-context.h
+index d3fbf6f..89388df 100644
+--- a/src/grd-rdp-render-context.h
++++ b/src/grd-rdp-render-context.h
+@@ -52,6 +52,8 @@ gboolean grd_rdp_render_context_must_delay_view_finalization (GrdRdpRenderContex
+ 
+ gboolean grd_rdp_render_context_should_avoid_dual_frame (GrdRdpRenderContext *render_context);
+ 
++int64_t grd_rdp_render_context_get_aux_view_delay_us (GrdRdpRenderContext *render_context);
++
+ GrdImageView *grd_rdp_render_context_acquire_image_view (GrdRdpRenderContext *render_context);
+ 
+ void grd_rdp_render_context_release_image_view (GrdRdpRenderContext *render_context,
+diff --git a/src/grd-rdp-surface-renderer.c b/src/grd-rdp-surface-renderer.c
+index 525965e..e70d1eb 100644
+--- a/src/grd-rdp-surface-renderer.c
++++ b/src/grd-rdp-surface-renderer.c
+@@ -832,6 +832,7 @@ maybe_upgrade_frame (gpointer user_data)
+   GrdRdpAcquireContextFlags acquire_flags;
+   GrdRdpRenderContext *render_context;
+   g_autoptr (GMutexLocker) locker = NULL;
++  int64_t aux_view_delay_us;
+ 
+   locker = g_mutex_locker_new (&surface_renderer->render_mutex);
+   if (surface_renderer->pending_buffer)
+@@ -861,6 +862,22 @@ maybe_upgrade_frame (gpointer user_data)
+   if (!render_context)
+     return G_SOURCE_CONTINUE;
+ 
++  /*
++   * Auxiliary views can be rate-limited (hardware encoder with a single
++   * reference, see grd_rdp_render_context_get_aux_view_delay_us ()). Then
++   * the upgrade is deferred until the interval since the last auxiliary
++   * view has passed, instead of being dropped.
++   */
++  aux_view_delay_us =
++    grd_rdp_render_context_get_aux_view_delay_us (render_context);
++  if (aux_view_delay_us > 0)
++    {
++      grd_rdp_renderer_release_render_context (renderer, render_context);
++      g_source_set_ready_time (surface_renderer->frame_upgrade_source,
++                               g_get_monotonic_time () + aux_view_delay_us);
++      return G_SOURCE_CONTINUE;
++    }
++
+   upgrade_frame (surface_renderer, render_context);
+ 
+   return G_SOURCE_CONTINUE;

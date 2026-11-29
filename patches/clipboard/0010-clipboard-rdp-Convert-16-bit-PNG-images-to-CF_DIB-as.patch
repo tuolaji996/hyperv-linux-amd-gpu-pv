@@ -1,0 +1,54 @@
+From e515c8a04bfe67de5faac1914c081e623f828652 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 05:35:20 +0000
+Subject: [PATCH 10/10] clipboard-rdp: Convert 16 bit PNG images to CF_DIB as
+ well
+
+cairo 1.18 loads PNGs with 16 bits per channel into floating point
+image surfaces, which the CF_DIB conversion rejected, so CF_DIB was
+announced but its request failed. Paint such images onto an ARGB32
+surface first.
+---
+ src/grd-clipboard-rdp.c | 23 +++++++++++++++++++++--
+ 1 file changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index f739148..863a76f 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -953,14 +953,33 @@ convert_png_to_dib (const uint8_t *src_data,
+       return NULL;
+     }
+ 
+-  cairo_surface_flush (surface);
+   format = cairo_image_surface_get_format (surface);
++  if (format != CAIRO_FORMAT_ARGB32 && format != CAIRO_FORMAT_RGB24)
++    {
++      /* E.g. 16 bit PNGs, which cairo loads as floating point formats */
++      cairo_surface_t *argb32_surface;
++      cairo_t *cr;
++
++      argb32_surface = cairo_image_surface_create (
++        CAIRO_FORMAT_ARGB32, cairo_image_surface_get_width (surface),
++        cairo_image_surface_get_height (surface));
++      cr = cairo_create (argb32_surface);
++      cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
++      cairo_set_source_surface (cr, surface, 0, 0);
++      cairo_paint (cr);
++      cairo_destroy (cr);
++      cairo_surface_destroy (surface);
++      surface = argb32_surface;
++      format = CAIRO_FORMAT_ARGB32;
++    }
++
++  cairo_surface_flush (surface);
+   width = cairo_image_surface_get_width (surface);
+   height = cairo_image_surface_get_height (surface);
+   src_stride = cairo_image_surface_get_stride (surface);
+   src_pixels = cairo_image_surface_get_data (surface);
+ 
+-  if ((format != CAIRO_FORMAT_ARGB32 && format != CAIRO_FORMAT_RGB24) ||
++  if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS ||
+       !src_pixels || width <= 0 || height <= 0 ||
+       (uint64_t) width * height > MAX_PNG_TO_DIB_PIXELS)
+     {

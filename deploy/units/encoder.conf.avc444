@@ -1,0 +1,13 @@
+# Reference copy of the file gpupv-ctl generates on the reference machine (rendered output, sanitised:
+# /home/<user> stands for $HOME). Do not install by hand: `gpupv-ctl install-units` and the mode
+# switches write these files with the real paths.
+# Installed as: ~/.config/gpupv/encoder.conf (mode avc444; avc420 sets GRD_AVC_HW_AVC420=1 instead of
+# GRD_AVC_HW_REF_SCHEME, software sets no GRD_AVC_HW_* variable)
+# Managed by gpupv-ctl - do not edit. Loaded by 60-gpupv.conf (EnvironmentFile=).
+# The daemon never gets GALLIUM_DRIVER/LIBVA_DRIVER_NAME/...: 50-no-d3d12.conf unsets them.
+GPUPV_MODE=avc444
+GPUPV_SNAPSHOT=20261129-032201-ge515c8a
+GPUPV_PORT=3389
+GPUPV_WRAPPER=helper-bwrap.sh
+GRD_AVC_HW_HELPER=/home/<user>/.local/lib/gpupv/current/helper/helper-bwrap.sh
+GRD_AVC_HW_REF_SCHEME=2

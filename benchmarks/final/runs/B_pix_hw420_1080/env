@@ -1,0 +1,4 @@
+MOTION=6
+GRD_ENV=GRD_AVC_HW_AVC420=1
+HELPER=$GPUPV_WORK/helper-next/helper-bwrap.sh
+RES=1920x1080

@@ -1,0 +1,7 @@
+cpu_cores: desktop=0.37 encoder(service+helper)=0.43 chrome=1.00 gtk_app=0.09 server_total=1.90 | test_client=0.72
+memory_mb: desktop 400 -> 391   service 188 -> 190
+network_mbit_s=4.4
+alive_end: shell=y service=y client=y chrome=y
+client: frames=96487 avg_fps=53.6 low1pct_fps=32.3 median_ms=18.0 p99_ms=31.0 max_ms=252.0
+** Message: 18:12:28.858: [RDP] Hardware AVC helper started (pid <helper-pid>, 1920x1088)
+** Message: 18:42:47.240: [RDP] AVC encode session closed: 97249 hardware frames, 0 x264 frames, 0 helper failures

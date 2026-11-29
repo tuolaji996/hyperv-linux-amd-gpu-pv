@@ -1,0 +1,68 @@
+From b31327b7f33f741649c1024e292886b40c998bb3 Mon Sep 17 00:00:00 2001
+From: hkang4628 <hkang4628@gmail.com>
+Date: Tue, 10 Nov 2026 01:18:37 +0000
+Subject: [PATCH 02/10] clipboard-rdp: Use UTF-8 text format when converting
+ with WinPR
+
+Since WinPR 3.32.2, "text/plain" uses UTF-escaped text. Using it
+for UTF-8 data exposes escape sequences when receiving text and
+decodes literal \uXXXX sequences when sending it.
+
+Use "text/plain;charset=utf-8" for UTF-8 clipboard data, falling
+back to "text/plain" when the format is unavailable.
+
+Closes: https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/issues/389
+Backport of upstream MR !455 (open at time of backport), commit
+4b69dfebb015af7d9467550a3644de1a815d308f.
+---
+ src/grd-clipboard-rdp.c | 23 +++++++++++++++++++----
+ 1 file changed, 19 insertions(+), 4 deletions(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index 585a158..3989635 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -1584,6 +1584,23 @@ request_server_format_data (gpointer user_data)
+   return G_SOURCE_REMOVE;
+ }
+ 
++static uint32_t
++get_utf8_text_format_id (GrdClipboardRdp *clipboard_rdp)
++{
++  uint32_t format_id;
++
++  /*
++   * Since WinPR 3.32.2, "text/plain" is UTF-escaped text and UTF-8 text is
++   * "text/plain;charset=utf-8". Older versions only know "text/plain".
++   */
++  format_id = ClipboardGetFormatId (clipboard_rdp->system,
++                                    "text/plain;charset=utf-8");
++  if (format_id)
++    return format_id;
++
++  return ClipboardGetFormatId (clipboard_rdp->system, "text/plain");
++}
++
+ /**
+  * Client knows our format list, it requests now the data from our clipboard
+  */
+@@ -1614,8 +1631,7 @@ cliprdr_client_format_data_request (CliprdrServerContext              *cliprdr_c
+       mime_type = clipboard_rdp->which_unicode_format;
+       needs_null_terminator = TRUE;
+       needs_conversion = TRUE;
+-      src_format_id = ClipboardGetFormatId (clipboard_rdp->system,
+-                                            "text/plain");
++      src_format_id = get_utf8_text_format_id (clipboard_rdp);
+       break;
+     case GRD_CF_HTML:
+       mime_type = GRD_MIME_TYPE_TEXT_HTML;
+@@ -1828,8 +1844,7 @@ convert_client_content_for_server (GrdClipboardRdp *clipboard_rdp,
+     case GRD_MIME_TYPE_TEXT_PLAIN_UTF8:
+     case GRD_MIME_TYPE_TEXT_UTF8_STRING:
+       is_null_terminated = TRUE;
+-      dst_format_id = ClipboardGetFormatId (clipboard_rdp->system,
+-                                            "text/plain");
++      dst_format_id = get_utf8_text_format_id (clipboard_rdp);
+       break;
+     case GRD_MIME_TYPE_TEXT_HTML:
+       is_null_terminated = TRUE;

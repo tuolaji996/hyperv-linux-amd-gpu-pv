@@ -1,0 +1,27 @@
+-- 0.3s after motion stopped
+same size
+alignment: best offset (0, 0) (Y PSNR 36.4 dB, next best 19.0 dB)
+whole screen               PSNR  Y= 36.4  Cb= 25.1  Cr= 24.1 dB   chroma_off_by>16:   7.90%   max_chroma_err=153
+coloured text swatches     PSNR  Y= 32.4  Cb= 22.3  Cr= 23.0 dB   chroma_off_by>16:  22.38%   max_chroma_err=153
+gradients                  PSNR  Y= 37.1  Cb= 30.7  Cr= 30.0 dB   chroma_off_by>16:   5.53%   max_chroma_err=68
+1-px chroma patterns       PSNR  Y= 23.2  Cb= 11.0  Cr=  9.7 dB   chroma_off_by>16:  84.67%   max_chroma_err=133
+terminal text              PSNR  Y= 40.3  Cb= 30.1  Cr= 30.6 dB   chroma_off_by>16:   9.07%   max_chroma_err=76
+code (syntax colours)      PSNR  Y= 41.9  Cb= 34.2  Cr= 34.0 dB   chroma_off_by>16:   4.66%   max_chroma_err=59
+-- 1.5s after motion stopped
+same size
+alignment: best offset (0, 0) (Y PSNR 36.4 dB, next best 19.0 dB)
+whole screen               PSNR  Y= 36.4  Cb= 25.1  Cr= 24.1 dB   chroma_off_by>16:   7.90%   max_chroma_err=153
+coloured text swatches     PSNR  Y= 32.4  Cb= 22.3  Cr= 23.0 dB   chroma_off_by>16:  22.38%   max_chroma_err=153
+gradients                  PSNR  Y= 37.1  Cb= 30.7  Cr= 30.0 dB   chroma_off_by>16:   5.53%   max_chroma_err=68
+1-px chroma patterns       PSNR  Y= 23.2  Cb= 11.0  Cr=  9.7 dB   chroma_off_by>16:  84.67%   max_chroma_err=133
+terminal text              PSNR  Y= 40.3  Cb= 30.1  Cr= 30.6 dB   chroma_off_by>16:   9.07%   max_chroma_err=76
+code (syntax colours)      PSNR  Y= 41.9  Cb= 34.2  Cr= 34.0 dB   chroma_off_by>16:   4.66%   max_chroma_err=59
+-- 4s after motion stopped
+same size
+alignment: best offset (0, 0) (Y PSNR 36.4 dB, next best 19.0 dB)
+whole screen               PSNR  Y= 36.4  Cb= 25.1  Cr= 24.1 dB   chroma_off_by>16:   7.90%   max_chroma_err=153
+coloured text swatches     PSNR  Y= 32.4  Cb= 22.3  Cr= 23.0 dB   chroma_off_by>16:  22.38%   max_chroma_err=153
+gradients                  PSNR  Y= 37.1  Cb= 30.7  Cr= 30.0 dB   chroma_off_by>16:   5.53%   max_chroma_err=68
+1-px chroma patterns       PSNR  Y= 23.2  Cb= 11.0  Cr=  9.7 dB   chroma_off_by>16:  84.67%   max_chroma_err=133
+terminal text              PSNR  Y= 40.3  Cb= 30.1  Cr= 30.6 dB   chroma_off_by>16:   9.07%   max_chroma_err=76
+code (syntax colours)      PSNR  Y= 41.9  Cb= 34.2  Cr= 34.0 dB   chroma_off_by>16:   4.66%   max_chroma_err=59

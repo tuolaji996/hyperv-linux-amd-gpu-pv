@@ -1,0 +1,61 @@
+From c96c39aad9663f87a9e286242ce7a6486c3ca0c6 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 01:31:09 +0000
+Subject: [PATCH 11/16] rdp: Request and verify the IDR picture that starts
+ every hardware helper
+
+The protocol's force-IDR flag was never used by g-r-d. The first picture of
+a new helper (initial start, recycling, restart after a failure) must be an
+IDR picture, since the client's decoder state matches neither x264 nor the
+previous helper. Request it explicitly and treat a response without the
+keyframe flag as a protocol error.
+
+g-r-d 50.2 has no other hook that needs an IDR picture: RefreshRect is
+disabled, resuming after SuppressOutput only re-renders, and a graphics
+reset creates a new encode session.
+---
+ src/grd-avc-hw-helper.c       |  7 +++++++
+ src/grd-encode-session-x264.c | 11 ++++++++++-
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/src/grd-avc-hw-helper.c b/src/grd-avc-hw-helper.c
+index 1629466..abda491 100644
+--- a/src/grd-avc-hw-helper.c
++++ b/src/grd-avc-hw-helper.c
+@@ -536,6 +536,13 @@ grd_avc_hw_helper_encode (GrdAvcHwHelper  *helper,
+   bitstream = g_malloc (response.size);
+   if (!read_full (helper, bitstream, response.size, deadline_us, error))
+     return FALSE;
++  if (force_idr && !(response.flags & HELPER_RESPONSE_FLAG_KEYFRAME))
++    {
++      g_set_error (error, GRD_AVC_HW_HELPER_ERROR,
++                   GRD_AVC_HW_HELPER_ERROR_PROTOCOL,
++                   "no IDR picture despite the request");
++      return FALSE;
++    }
+ 
+   ++helper->n_encoded_pictures;
+   if (helper->ready_response.features & HELPER_FEATURE_FD_COUNT)
+diff --git a/src/grd-encode-session-x264.c b/src/grd-encode-session-x264.c
+index a8baf47..02d4fcf 100644
+--- a/src/grd-encode-session-x264.c
++++ b/src/grd-encode-session-x264.c
+@@ -753,8 +753,17 @@ hw_helper_encode_picture (GrdEncodeSessionX264 *encode_session_x264,
+   uint8_t *data = NULL;
+   uint32_t size = 0;
+   gboolean is_keyframe = FALSE;
++  gboolean force_idr;
+ 
+-  if (!grd_avc_hw_helper_encode (helper, is_aux_view, FALSE,
++  /*
++   * The decoder state matches neither x264 nor a previous helper: the first
++   * picture of every helper must be an IDR picture. The helper does that on
++   * its own; requesting it makes the contract explicit, and the client
++   * verifies the response.
++   */
++  force_idr = grd_avc_hw_helper_get_n_pictures (helper) == 0;
++
++  if (!grd_avc_hw_helper_encode (helper, is_aux_view, force_idr,
+                                  HW_HELPER_PICTURE_TIMEOUT_US,
+                                  &data, &size, &is_keyframe, &error))
+     {

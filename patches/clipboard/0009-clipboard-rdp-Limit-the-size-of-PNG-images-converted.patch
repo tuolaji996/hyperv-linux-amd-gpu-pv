@@ -1,0 +1,96 @@
+From e2c36bb497cc9962688a2f78a0ef11d83d6c29e0 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 05:35:18 +0000
+Subject: [PATCH 09/10] clipboard-rdp: Limit the size of PNG images converted
+ to CF_DIB
+
+A PNG of a few MB (e.g. 32767x32767 pixels of zeros) decodes to over
+4 GB. The conversion to CF_DIB allocated that twice (cairo surface and
+DIB) on the main thread, and g_malloc0() aborts when it fails. In
+addition the row offset was computed as int * int, which overflows for
+images larger than about 23k x 23k pixels.
+
+Read the dimensions from the PNG header before decoding and refuse
+images above 64 Mpx (256 MiB of DIB data); the request is then answered
+with a failure, while the "PNG" format keeps working. Compute row
+offsets with size_t.
+---
+ src/grd-clipboard-rdp.c | 42 ++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 39 insertions(+), 3 deletions(-)
+
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index 5bfb9e5..f739148 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -894,6 +894,32 @@ read_png_from_memory (void          *user_data,
+   return CAIRO_STATUS_SUCCESS;
+ }
+ 
++/* Largest image converted to CF_DIB: 64 Mpx, i.e. 256 MiB of 32 bpp data */
++#define MAX_PNG_TO_DIB_PIXELS (64 * 1024 * 1024)
++
++static gboolean
++png_size_is_acceptable (const uint8_t *src_data,
++                        uint32_t       src_size)
++{
++  static const uint8_t png_signature[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
++  uint32_t width;
++  uint32_t height;
++
++  /* Signature, then the IHDR chunk: length, "IHDR", width, height (big endian) */
++  if (src_size < 24 ||
++      memcmp (src_data, png_signature, sizeof (png_signature)) != 0 ||
++      memcmp (src_data + 12, "IHDR", 4) != 0)
++    return FALSE;
++
++  memcpy (&width, src_data + 16, sizeof (width));
++  memcpy (&height, src_data + 20, sizeof (height));
++  width = GUINT32_FROM_BE (width);
++  height = GUINT32_FROM_BE (height);
++
++  return width > 0 && height > 0 &&
++         (uint64_t) width * height <= MAX_PNG_TO_DIB_PIXELS;
++}
++
+ /**
+  * Decodes PNG data and returns it as CF_DIB: a BITMAPINFOHEADER followed by
+  * bottom-up 32 bpp BI_RGB rows (BGRA, not premultiplied).
+@@ -915,6 +941,10 @@ convert_png_to_dib (const uint8_t *src_data,
+ 
+   *dst_size = 0;
+ 
++  /* Check the dimensions before cairo allocates the decoded image */
++  if (!png_size_is_acceptable (src_data, src_size))
++    return NULL;
++
+   surface = cairo_image_surface_create_from_png_stream (read_png_from_memory,
+                                                         &ctx);
+   if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS)
+@@ -930,10 +960,16 @@ convert_png_to_dib (const uint8_t *src_data,
+   src_stride = cairo_image_surface_get_stride (surface);
+   src_pixels = cairo_image_surface_get_data (surface);
+ 
+-  image_size = (uint64_t) width * height * 4;
+   if ((format != CAIRO_FORMAT_ARGB32 && format != CAIRO_FORMAT_RGB24) ||
+       !src_pixels || width <= 0 || height <= 0 ||
+-      image_size > UINT32_MAX - 40)
++      (uint64_t) width * height > MAX_PNG_TO_DIB_PIXELS)
++    {
++      cairo_surface_destroy (surface);
++      return NULL;
++    }
++  /* At most 256 MiB, so this and 40 + image_size fit into uint32_t */
++  image_size = (uint64_t) width * height * 4;
++  if ((size_t) src_stride < (size_t) width * 4)
+     {
+       cairo_surface_destroy (surface);
+       return NULL;
+@@ -955,7 +991,7 @@ convert_png_to_dib (const uint8_t *src_data,
+ 
+   for (y = height - 1; y >= 0; --y)
+     {
+-      const uint32_t *src_row = (const uint32_t *) (src_pixels + y * src_stride);
++      const uint32_t *src_row = (const uint32_t *) (src_pixels + (size_t) y * src_stride);
+ 
+       for (x = 0; x < width; ++x)
+         {

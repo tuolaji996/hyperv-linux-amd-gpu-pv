@@ -1,0 +1,15 @@
+F6a_sleep_1 HELPER=$TESTS_DIR/fault/h_sleep.sh MOTION=30
+F6a_sleep_2 HELPER=$TESTS_DIR/fault/h_sleep.sh MOTION=30
+F6a2_sleepfork_1 HELPER=$TESTS_DIR/fault/h_sleep_fork.sh MOTION=30
+F6b_exit1_1 HELPER=$TESTS_DIR/fault/h_exit1.sh MOTION=30
+F6b_exit1_2 HELPER=$TESTS_DIR/fault/h_exit1.sh MOTION=30
+F6c_v2helper_1 HELPER=$GPUPV_WORK/helper/helper-ns.sh MOTION=30
+F6c_v2helper_2 HELPER=$GPUPV_WORK/helper/helper-ns.sh MOTION=30
+F6d_noexec_1 HELPER=$TESTS_DIR/fault/h_noexec.sh MOTION=10
+F6d_noexec_2 HELPER=$TESTS_DIR/fault/does-not-exist MOTION=10
+R0_ref_sw444 HELPER=none MOTION=10
+F6b_exit1_3 HELPER=$TESTS_DIR/fault/h_exit1.sh MOTION=10
+F6a_sleep_3 HELPER=$TESTS_DIR/fault/h_sleep.sh MOTION=10
+F6c_v2helper_3 HELPER=$GPUPV_WORK/helper/helper-ns.sh MOTION=10
+F10_alt_1 MOTION=120 FAULT_SCRIPT=$TESTS_DIR/fault/alt_faults.sh GRD_ENV=GRD_AVC_HW_DUAL_FRAMES=1
+F5_freeze_each_1 MOTION=185 FAULT_SCRIPT=$TESTS_DIR/fault/freeze_each.sh

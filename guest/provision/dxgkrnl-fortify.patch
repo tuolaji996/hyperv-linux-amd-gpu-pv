@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Derived from mirage-gpupv (https://github.com/Speedstu/mirage-gpupv), GPL-2.0-only.
+# Upstream file: patches/dxgkrnl-fortify.patch at commit 6276c419293ddc9bf469ab911cfd292914063aa4 (Speedstu).
+# Patch against dxgkrnl (drivers/hv/dxgkrnl, GPL-2.0). Reference copy: install.sh applies the same change itself.
+# Text above the first "diff" line is ignored by patch(1) and git apply.
+diff --git a/drivers/hv/dxgkrnl/dxgvmbus.c b/drivers/hv/dxgkrnl/dxgvmbus.c
+--- a/drivers/hv/dxgkrnl/dxgvmbus.c
++++ b/drivers/hv/dxgkrnl/dxgvmbus.c
+@@ -3095,1 +3095,3 @@
+-	current_pos = (u8 *) command->fence_values;
++	current_pos = (u8 *)msg.msg +
++	      offsetof(struct dxgkvmb_command_waitforsyncobjectfromgpu,
++	               fence_values);

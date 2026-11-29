@@ -1,0 +1,4 @@
+GRD_ENV=GRD_AVC_HW_AVC420=1
+DUR=50
+RES=1920x1080
+label=unconfined

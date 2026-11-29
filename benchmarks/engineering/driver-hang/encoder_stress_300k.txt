@@ -1,0 +1,5 @@
+mesa_async1_run1         ok   frames_done=60000/60000 rc=0 time=204s avg_fps=294 rss_mb=247->256
+mesa_async1_run2         ok   frames_done=60000/60000 rc=0 time=202s avg_fps=297 rss_mb=262->281
+mesa_async1_run3         HUNG frames_done=13658/60000 rc=-9 time=62s avg_fps=289 rss_mb=259->264
+mesa_async1_run4         ok   frames_done=60000/60000 rc=0 time=217s avg_fps=276 rss_mb=265->269
+mesa_async1_run5         HUNG frames_done=22066/60000 rc=-9 time=97s avg_fps=268 rss_mb=265->268

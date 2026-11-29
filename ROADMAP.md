@@ -1,0 +1,59 @@
+# Roadmap
+
+Roadmap items are **plans, not features**. Nothing below is implemented unless it is listed under V1.0.
+Priorities may change with compatibility reports.
+
+## V1.0 (done, v1.0.0-rc.1)
+
+- AMD GPU-PV integration in a regular Hyper-V Ubuntu VM; OpenGL 4.6 through Mesa D3D12.
+- Scoped GNOME GPU desktop rendering configuration (installed; on the reference machine inactive until its
+  next reboot).
+- Hardware AVC420 and AVC444v2 RDP encoding for GNOME Remote Desktop 50.2; per-view long-term references
+  (scheme 2).
+- Software (x264) fallback, watchdog recovery, helper recycling, bitstream and IDR validation.
+- User-level deployment, management over SSH (`gpupv-ctl`), manual and automatic rollback.
+- Clipboard fixes as a separate patch series.
+- 1080p and 1440p validation with FreeRDP; protocol-level sessions with a real Windows client.
+
+## V1.1 (planned)
+
+Validation
+- mstsc and macOS Windows App visual validation of AVC444v2 (scheme 2) and AVC420.
+- Native-client clipboard tests (mstsc, Windows App) for PNG, CF_DIB, HTML, large transfers.
+- More AMD GPUs and driver versions; community compatibility reports.
+- 4K, multi-monitor and HiDPI.
+- End-to-end latency measurement.
+- GPU-rendered desktop benchmark after the reference machine's reboot.
+- Better test infrastructure and regression automation.
+
+Encoder
+- Selectable AVC444v2 reference scheme in `gpupv-ctl` (this release always uses the validated scheme 2; the
+  other schemes in the helper are engineering options only), e.g. as a fallback for clients that mishandle
+  long-term references.
+- Fewer CPU/GPU copies on the capture → encode path.
+- Adaptive encoding (bitrate/QP) and latency tuning.
+- Kill the helper's whole process group; refactor the encoder into a cleaner class; tune the retry back-off.
+- Distinguish shutdown from failures in session statistics.
+
+Deployment
+- Run the experimental guided installers (`setup.sh`, `host/Install-GpuPv.ps1`) end to end on a fresh VM and
+  a real Windows host; first real run of every `host/*.ps1` script.
+- A script that creates the private build sysroot (the reference build method), as an alternative to apt.
+- Self-contained snapshots and a portable installer with upgrades.
+- Optional AppArmor profile for the helper.
+
+Clipboard
+- `CF_DIBV5` conversion and `image/png` for DIB-only Windows copies.
+- Work around or upstream Mutter's clipboard limits.
+
+Upstream
+- Report the Mesa D3D12 encoder eventfd leak and the fence hang.
+- Propose the clipboard fixes to GNOME Remote Desktop / FreeRDP after native-client validation.
+
+## V2.0 (research)
+
+- Zero-copy capture-to-encode where the platform allows it.
+- Other GPU vendors.
+- HEVC and AV1.
+- Validation on enterprise GPUs.
+- Private-cloud scenarios and multi-VM GPU management.
