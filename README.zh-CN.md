@@ -403,7 +403,8 @@ GPU 渲染桌面的基准测试）、减少拷贝、可移植安装和向上游�
 ## 参与贡献
 
 目前最有价值的贡献是兼容性报告（包括失败的情况）。参见 [CONTRIBUTING.md](CONTRIBUTING.md) 和 issue 模板；
-安全问题请参见 [SECURITY.md](SECURITY.md)。
+安全问题请参见 [SECURITY.md](SECURITY.md)。安装和配置问题请到
+[GitHub Discussions](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/discussions) 提问，让 issue 专注于缺陷和兼容性报告。
 
 ## 许可证
 

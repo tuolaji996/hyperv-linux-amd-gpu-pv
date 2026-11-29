@@ -439,6 +439,9 @@ upstream reports. Roadmap items are plans, not features: [ROADMAP.md](ROADMAP.md
 
 Compatibility reports (including failures) are the most valuable contribution right now. See
 [CONTRIBUTING.md](CONTRIBUTING.md) and the issue templates; for security matters see [SECURITY.md](SECURITY.md).
+Setup questions and help requests go to
+[GitHub Discussions](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/discussions), so issues stay focused
+on bugs and compatibility reports.
 
 ## License
 

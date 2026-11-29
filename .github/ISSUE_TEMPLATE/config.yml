@@ -3,3 +3,6 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/security/policy
     about: Please report security problems privately as described in SECURITY.md, not in a public issue.
+  - name: Setup question or help request
+    url: https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/discussions/categories/q-a
+    about: Questions about installing or configuring go to Discussions (Q&A), so issues stay focused on bugs and compatibility reports.
