@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 # AMD GPU-PV for Hyper-V Linux VMs
 
 Use an AMD Radeon GPU inside a regular Hyper-V Linux VM. This project combines Hyper-V GPU partitioning, Mesa D3D12, OpenGL, VA-API video encoding, and GNOME Remote Desktop.
