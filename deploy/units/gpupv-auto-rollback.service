@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Reference copy of the file gpupv-ctl generates on the reference machine (rendered output, sanitised:
 # /home/<user> stands for $HOME). Do not install by hand: `gpupv-ctl install-units` and the mode
 # switches write these files with the real paths.

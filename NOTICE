@@ -89,6 +89,11 @@ gnome-remote-desktop merge request !433 (Cong Zhang)
     AVC (x264) encode session to 50.2 that takes only the x264-related
     hunks; later patches extend it. Authorship is preserved in the patch.
     The backport was not reviewed or endorsed by the original author.
+    Our hardware helper client (src/grd-avc-hw-helper.[ch], patch 0004)
+    was started from the structure of this x264 encode session and its
+    first header credited Cong Zhang; patch 0015 replaced that header with
+    the project-neutral line. Credit for that groundwork remains with
+    Cong Zhang.
 
 gnome-remote-desktop clipboard changes (upstream authors)
     patches/clipboard/0001 is upstream commit 487778fc (MR !423) by

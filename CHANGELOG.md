@@ -10,6 +10,13 @@ First public release candidate: AMD GPU-PV acceleration for a regular Hyper-V Ub
 H.264 AVC420/AVC444v2 RDP encoding for GNOME Remote Desktop 50.2. Demonstrated on one reference machine
 (Ryzen 9 5900XT, Radeon RX 6900 XT, Windows 11, Ubuntu 26.04.1).
 
+### Fixed (before the release was finalised)
+
+- `gpupv-rollback` and `install-desktop-gpu.sh --uninstall` never remove the remote desktop service's
+  `50-no-d3d12.conf` override any more (the `--all` option was removed). Regression test:
+  `tests/desktop-gpu/rollback-keeps-no-d3d12.sh`, run in CI. Copies installed from an earlier version
+  of these scripts may still delete it; re-install from this repository before using them.
+
 ### Added
 
 - **GPU-PV guest integration**: host preflight and VM GPU-partition scripts (`host/`, experimental, not yet run

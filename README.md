@@ -26,7 +26,7 @@ machine; not yet a universal installer. English | [简体中文](README.zh-CN.md
 - [Troubleshooting and emergency recovery](#troubleshooting-and-emergency-recovery)
 - [Known limitations](#known-limitations)
 - [FAQ](#faq)
-- [Prior art](#prior-art) · [Acknowledgements](#acknowledgements) · [Roadmap](#roadmap) · [Contributing](#contributing) · [License](#license)
+- [Original contributions](#original-contributions) · [Prior art](#prior-art) · [Acknowledgements](#acknowledgements) · [Roadmap](#roadmap) · [Contributing](#contributing) · [License](#license)
 
 ## What this is
 
@@ -140,7 +140,8 @@ guided wrapper (`Install-GpuPv.ps1`), a read-only host preflight (`Test-GpuPvHos
 configuration (`Set-GpuPvVm.ps1`), a driver-file copy helper and a rollback script; their behaviour and safety
 checks are documented in the host setup guide. **All host scripts are experimental release candidates and have
 not yet been run on a real Windows host** (CI only parses and lints them); the reference VM was configured with
-Mirage's host script, and the manual steps in the host setup guide are the validated reference.
+Mirage's host script. The manual steps in the host setup guide describe the same settings and are the
+recommended reference, but they too were applied through Mirage's script, not typed step by step.
 
 ### Linux guest setup and OpenGL verification
 
@@ -378,6 +379,24 @@ is tried after 10 s.
 
 **Can I use only the clipboard fixes?**
 Yes. The clipboard series is independent of the encoder series.
+
+## Original contributions
+
+GPU-PV, dxgkrnl, OpenGL on D3D12, VA-API, AVC444 and long-term references all existed before (see
+[Prior art](#prior-art)); this project claims none of them. What it adds:
+
+- **Integration on consumer AMD hardware:** Radeon GPU-PV in a regular Hyper-V Linux VM, built on Mirage's
+  guest provisioning and extended with the AMD encode library, with desktop GPU rendering and RDP hardware
+  encoding controlled independently.
+- **Hardware RDP encoding without GPU interop:** a shared-memory path from GNOME Remote Desktop to a separate
+  VA-API encoder process on Mesa D3D12 that works for CPU- and GPU-rendered desktops (not zero-copy).
+- **AVC444v2 on the AMD encoder:** main and auxiliary views with per-view long-term references (scheme 2), a
+  verified IDR at every helper start and per-picture bitstream checks.
+- **Fault tolerance:** 0.5 s watchdog, x264 fallback without dropping the RDP session, retry back-off, sealed
+  read-only shared memory and a bubblewrap wrapper for the helper (resilience, not a security boundary).
+- **Self-healing resources:** proactive helper recycling against the Mesa D3D12 eventfd leak.
+- **Deployment and recovery tooling** (`gpupv-ctl`, automatic rollback) and **clipboard fixes** for Windows
+  clients, plus the measurements and fault-injection results that back the claims above.
 
 ## Prior art
 

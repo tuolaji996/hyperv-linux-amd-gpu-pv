@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Generate the benchmark charts (SVG) and the social-preview image (PNG) used by README.md
 and docs/benchmarks.md.
 

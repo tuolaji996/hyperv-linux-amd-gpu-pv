@@ -4,7 +4,8 @@
 > Windows machine. The CI workflow [`powershell.yml`](../.github/workflows/powershell.yml) parses every
 > script and runs PSScriptAnalyzer; that shows they parse, not that they work. The reference VM was
 > configured with [Mirage](https://github.com/Speedstu/mirage-gpupv)'s `host/mirage.ps1`, and the
-> validated reference is the manual sequence in [Windows host setup](../docs/windows-host-setup.md).
+> recommended reference is the manual sequence in [Windows host setup](../docs/windows-host-setup.md)
+> (same settings as Mirage's script, which is what was actually run).
 > Use `-WhatIf` first.
 
 Run in an elevated Windows PowerShell 5.1 or PowerShell 7. All scripts use
