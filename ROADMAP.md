@@ -47,7 +47,10 @@ Clipboard
 - Work around or upstream Mutter's clipboard limits.
 
 Upstream
-- Report the Mesa D3D12 encoder eventfd leak and the fence hang.
+- Eventfd leak: already fixed upstream in Mesa 26.1.0 ([MR !40756](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/40756)); ask Ubuntu to backport it to
+  26.04's Mesa 26.0.8, and drop or relax recycling once a fixed Mesa is in use.
+- Fence hang: retest on Mesa 26.1.8 or later (contains [MR !43005](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/43005)); report upstream with a backtrace
+  only if it still occurs.
 - Propose the clipboard fixes to GNOME Remote Desktop / FreeRDP after native-client validation.
 
 ## V2.0 (research)

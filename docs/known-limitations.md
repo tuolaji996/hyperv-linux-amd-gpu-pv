@@ -49,8 +49,8 @@ around instead of fixing. Read this before relying on it.
   CPU. RFX Progressive still has higher chroma fidelity (at 15–24× the bandwidth).
 - **Higher per-picture encode latency than x264** on this rig (about 14 ms vs 6 ms at 1080p). End-to-end
   latency was not measured.
-- **Upstream driver issues are contained, not fixed:** Mesa 26.0.x leaks one eventfd per encoded picture
-  (handled by recycling the helper), and the encoder occasionally hangs on a GPU fence (handled by the 0.5 s
+- **Driver issues are contained, not fixed in the shipped Mesa:** Mesa 26.0.x leaks one eventfd per encoded
+  picture (handled by recycling the helper; fixed upstream from Mesa 26.1.0, [MR !40756](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/40756)), and the encoder occasionally hangs on a GPU fence (handled by the 0.5 s
   watchdog and x264 fallback). Each hang costs a ~0.5 s stall, an IDR bitrate spike and at least 10 s of
   software encoding; after 5 failures without a healthy helper the session stays on x264 until reconnect.
 - A helper that is merely slow (> 0.5 s for one picture, e.g. under heavy host GPU load) is treated as hung.

@@ -272,8 +272,10 @@ other projects. Methodology, raw data and earlier reference-scheme experiments:
 - **Fault campaigns:** about 115 runs on the first helper design and about 70 on the final architecture, plus
   5 regression runs on the deployed build; standalone runs of 70,000 mixed main/aux pictures and 30,000 AVC420
   pictures without hangs or decode errors, and 100,000 pictures with helper replacement.
-- **Known upstream problems, contained not fixed:** Mesa's D3D12 encoder leaks one eventfd per picture (the
-  helper is recycled at 100,000 pictures or half its fd limit) and rarely hangs on a GPU fence (0.5 s watchdog).
+- **Known driver problems, contained:** Mesa 26.0.x (shipped by Ubuntu 26.04) leaks one eventfd per encoded
+  picture (the helper is recycled at 100,000 pictures or half its fd limit) and rarely hangs on a GPU fence
+  (0.5 s watchdog). The leak is fixed upstream from Mesa 26.1.0 ([MR !40756](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/40756)); a possibly related
+  fence-wait fix landed in Mesa 26.1.8 ([MR !43005](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/43005)). Neither is in Ubuntu's 26.0.8 package.
 - **Deployment:** all four modes and manual rollback exercised on the live system; a provoked crash loop rolled
   back to the stock service automatically about 13–14 s later.
 

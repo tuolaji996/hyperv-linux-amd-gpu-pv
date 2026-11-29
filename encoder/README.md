@@ -99,9 +99,13 @@ client-format wait was raised to `MAX_FORMAT_DATA_WAIT_TIME_MS = 14000` (`src/gr
 :767; upstream 50.2 waits `MAX_WAIT_TIME_MS = 4000`). Service-level thresholds (start limit, port wait, health
 check) are documented in `deploy/README.md`.
 
-## Known issues the helper works around (not fixed upstream)
+## Known driver issues the helper works around
 
-- Mesa's d3d12 video encoder leaks one fence and its eventfd per encoded picture → fd monitoring and
-  proactive recycling (above).
+- Mesa 26.0.x's d3d12 video encoder leaks one fence and its eventfd per encoded picture → fd monitoring and
+  proactive recycling (above). Fixed upstream in Mesa 26.1.0 and later by commit `9f4d3267c9c1`
+  ("d3d12: Fix video fence leak and double assign", [MR !40756](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/40756)); not in the 26.0 branch that
+  Ubuntu 26.04 ships, so recycling stays on.
 - The d3d12 encoder waits on GPU fences without a timeout; a rare lost job would hang the encoder → the
-  0.5 s per-picture watchdog, kill, x264 fallback, retry with back-off.
+  0.5 s per-picture watchdog, kill, x264 fallback, retry with back-off. Commit `42f636bee954`
+  ("d3d12/video: Don't reset batches in fence_wait", [MR !43005](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/43005), Mesa 26.1.8 and later) fixes a race
+  in that wait; whether it also removes the hang seen here has not been tested.

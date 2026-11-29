@@ -91,7 +91,10 @@ final architecture.
 
 **The leak.** Mesa 26.0.x's D3D12 video encoder leaks one fence including its eventfd per encoded picture
 (confirmed by `strace` stack traces and by helper fd counts that rise exactly with the picture count). It is
-not fixed upstream as of this release.
+fixed upstream in Mesa 26.1.0 and later (commit `9f4d3267c9c1`, [MR !40756](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/40756)) but not in the Mesa 26.0.8
+package of Ubuntu 26.04, which this release targets; the recycling therefore stays on. A possibly related
+fence-wait race fix (commit `42f636bee954`, [MR !43005](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/43005)) is in Mesa 26.1.8 and later; its effect on the
+rare hang has not been tested.
 
 **The mitigation.** The helper reports its open-fd count and fd limit in every response, and raises its soft
 fd limit towards the hard limit at start. The daemon replaces it:
