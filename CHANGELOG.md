@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.0.0-rc.1] — unreleased (release candidate / technical preview)
+## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 
 First public release candidate: AMD GPU-PV acceleration for a regular Hyper-V Ubuntu VM with hardware
 H.264 AVC420/AVC444v2 RDP encoding for GNOME Remote Desktop 50.2. Demonstrated on one reference machine
