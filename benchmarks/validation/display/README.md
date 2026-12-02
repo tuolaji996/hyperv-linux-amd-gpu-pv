@@ -1,0 +1,36 @@
+# Display validation on the reference VM
+
+The isolated FreeRDP test used the RX 6900 XT VM, D3D12 VA-API from Mesa
+26.0.8-1ubuntu0.3 and patched GNOME Remote Desktop 50.2. Each 4K mode ran
+three times on the same test page with six seconds of motion. The
+[display procedure](../../../docs/validation/display-layouts.md) describes
+the captures. The per-run numeric records are in [runs/](runs/).
+Each record includes negotiated codec, active encoder pictures, encode
+latency by encoder, sampled helper RSS and descriptors, and per-region
+PSNR. Delivered motion FPS is the number of decoded frames during the
+six-second interval divided by six.
+
+| Requested 3840×2160 mode | Negotiated codec and observed encoder | Checks | Motion FPS | Median encode ms | Helper peak RSS / descriptors |
+|---|---|---:|---:|---:|---|
+| Hardware AVC420 | AVC420, hardware after startup | 3/3 | 16.33–19.50 | 41.95–48.05 hardware | 140.6 MiB / 188–222 |
+| Hardware AVC444v2, scheme 2 | AVC444v2, x264 after initialization failure | 0/3 hardware | 13.17–13.67 | 20.80–22.60 x264 | Up to 159.2 MiB / 11 during failed starts |
+| Software | AVC444v2, x264 | 3/3 | 13.17–13.50 | 19.70–24.70 x264 | No helper |
+
+The AVC420 helper gained 181, 183 and 211 descriptors from the lowest to
+highest sampled points in each short run. Each 4K AVC444v2 run recorded
+two warm-up failures and zero hardware pictures. The dimensions were
+3840×2160 in the server logs, within the advertised 4096×4096 limit.
+The standalone helper reproduced the failure at 60 Hz with two views for
+both schemes 0 and 2. Both schemes sent two pictures at 30 Hz, and the AVC420
+control sent a picture at 60 Hz. The successful SPS was High profile, level
+5.2. The two-view 60 Hz path requests level 6.0 and produced no SPS.
+The driver condition and RDP pacing fix are tracked in [#30](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/30).
+
+## Scaling
+
+The test client accepted `/scale-desktop:150` and `/scale-desktop:200`.
+Hardware AVC444v2 stayed active and GRD reported the original 1920×1080
+surface for both connections. The gradient chroma floor failed at both
+requested scales. The run did not independently establish the effective
+guest UI scale or pixel-exact rendering, which still needs client-side
+validation. See the per-run numeric records for the other regions.

@@ -45,6 +45,20 @@ per configuration (Part B).
 Using the follow-up (A2) encoder CPU of 0.64 cores instead of 0.55, the 1080p AVC444v2 saving against RFX
 would be −54 %.
 
+## Isolated FreeRDP 4K pixel runs
+
+Three repetitions per mode at 3840×2160 on the reference VM. FPS covers
+the six-second motion interval of the pixel test.
+
+| Requested mode | Observed encoder | Motion FPS | Median encode time | Whole-screen chroma Cb/Cr |
+|---|---|---:|---:|---|
+| Hardware AVC420 | Hardware AVC420 | 16.33–19.50 | 41.95–48.05 ms | 28.5 / 27.5 dB |
+| Hardware AVC444v2 | x264 fallback | 13.17–13.67 | 20.80–22.60 ms | 42.3 / 42.6 dB |
+| Software AVC444v2 | x264 | 13.17–13.50 | 19.70–24.70 ms | 42.2–42.3 / 42.5–42.6 dB |
+
+See the [display validation record](../benchmarks/validation/display/README.md)
+for per-region PSNR, helper resource samples and the AVC444v2 warm-up failure.
+
 ## Charts
 
 ![Bar chart of encoder CPU cores. 1080p: RFX 1.39, x264 1.34, hardware AVC420 0.41, hardware AVC444v2 0.55. 1440p: RFX 1.38, x264 1.33, hardware AVC420 0.41, hardware AVC444v2 0.63.](img/chart-encoder-cpu.svg)
