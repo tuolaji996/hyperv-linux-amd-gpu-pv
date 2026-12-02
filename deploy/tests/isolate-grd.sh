@@ -25,7 +25,7 @@ export GNOME_REMOTE_DESKTOP_TEST_RDP_USERNAME GNOME_REMOTE_DESKTOP_TEST_RDP_PASS
 export XDG_CONFIG_HOME=$T/config XDG_DATA_HOME=$T/data XDG_RUNTIME_DIR=$T/run GSETTINGS_BACKEND=keyfile
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY DISPLAY GALLIUM_DRIVER LIBVA_DRIVER_NAME GSK_RENDERER MESA_LOADER_DRIVER_OVERRIDE
 # GPUPV_ISO_GALLIUM=llvmpipe (tests only): make EGL initialise so that grd constructs its Vulkan
-# hwaccel and loads the SPIR-V shader from the compiled-in GRD_SHADER_DIR
+# hwaccel and loads the SPIR-V shader
 [ -n "${GPUPV_ISO_GALLIUM:-}" ] && export GALLIUM_DRIVER=$GPUPV_ISO_GALLIUM
 # a fake mutter on the private bus (the headless daemon opens its port only when mutter is present)
 exec dbus-run-session -- /bin/bash -c 'python3 -I "$0" & exec "$@"' "$(dirname "$(readlink -f "$0")")/mock-mutter.py" "$@"

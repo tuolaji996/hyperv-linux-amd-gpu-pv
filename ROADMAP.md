@@ -39,7 +39,7 @@ Deployment
 - Run the experimental guided installers (`setup.sh`, `host/Install-GpuPv.ps1`) end to end on a fresh VM and
   a real Windows host; first real run of every `host/*.ps1` script.
 - A script that creates the private build sysroot (the reference build method), as an alternative to apt.
-- Self-contained snapshots and a portable installer with upgrades.
+- Portable release archives, installer upgrades and a clean-VM portability check for relocatable snapshots.
 - Optional AppArmor profile for the helper.
 
 Clipboard

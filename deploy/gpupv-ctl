@@ -106,6 +106,9 @@ gen_conf() {  # gen_conf <mode>
   echo "GPUPV_MODE=$1"
   echo "GPUPV_SNAPSHOT=$(current_snapshot)"
   echo "GPUPV_PORT=$PORT"
+  if grep -qx 'grd_data_relocatable=1' "$LIB/current/MANIFEST" 2>/dev/null; then
+    echo "GPUPV_GRD_DATA_DIR=$LIB/current/share/gnome-remote-desktop"
+  fi
   case $1 in
     avc444) echo "GPUPV_WRAPPER=$WRAPPER"; echo "GRD_AVC_HW_HELPER=$h"; echo "GRD_AVC_HW_REF_SCHEME=2";;
     avc420) echo "GPUPV_WRAPPER=$WRAPPER"; echo "GRD_AVC_HW_HELPER=$h"; echo "GRD_AVC_HW_AVC420=1";;

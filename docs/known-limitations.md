@@ -79,8 +79,9 @@ around instead of fixing. Read this before relying on it.
 - A mode switch restarts the RDP daemon; connected clients must reconnect.
 - `gpupv-ctl test-rollback` deliberately provokes a crash loop and interrupts RDP until the automatic
   rollback completes.
-- The installed snapshot still references the build's compiled-in data directory through a symlink created by
-  the installer; fully self-contained snapshots are on the roadmap.
+- Current patched builds resolve shader and CUDA data from the installed snapshot. Legacy builds may depend
+  on a symlink at the compiled-in data path. Release archives and second-VM portability validation remain on
+  the roadmap. Snapshots still require system libraries and the locally sourced AMD driver files.
 - An optional AppArmor profile is provided for the namespace wrapper but is not needed with bubblewrap and was
   not part of the validated deployment.
 

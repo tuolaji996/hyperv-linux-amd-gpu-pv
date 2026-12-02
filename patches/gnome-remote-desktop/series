@@ -14,3 +14,4 @@
 0014-rdp-Verify-a-requested-IDR-picture-in-the-bitstream.patch
 0015-rdp-Fix-helper-comments-neutral-copyright-on-the-hel.patch
 0016-rdp-Default-to-per-view-references-scheme-2-for-the-.patch
+0017-Allow-a-snapshot-to-supply-the-runtime-data-directory.patch

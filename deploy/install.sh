@@ -86,14 +86,15 @@ SRC=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["directori
       "$BUILD/meson-info/meson-info.json" 2>/dev/null || true)
 
 # Compiled-in data/shader dirs (meson: GRD_DATA_DIR, GRD_SHADER_DIR = $prefix/share/gnome-remote-desktop[/shaders]).
-# grd has no run-time override for them (checked: only #defines from config.h). They are used for the Vulkan
-# shader (grd-hwaccel-vulkan.c, g_error() = abort if missing, as soon as EGL initialises) and CUDA .ptx files.
+# These are the fallback paths for Vulkan shaders and CUDA PTX files.
 cdef() { sed -n "s/^#define $1 \"\\(.*\\)\"$/\\1/p" "$BUILD/config.h" 2>/dev/null; }
 GRD_DATA_DIR=$(cdef GRD_DATA_DIR); GRD_SHADER_DIR=$(cdef GRD_SHADER_DIR)
 [ -n "$GRD_DATA_DIR" ] || GRD_DATA_DIR=$(strings "$DAEMON_SRC" | grep -m1 '/share/gnome-remote-desktop$' || true)
 [ -n "$GRD_SHADER_DIR" ] || GRD_SHADER_DIR=$GRD_DATA_DIR/shaders
 grep -qF "$GRD_DATA_DIR" "$DAEMON_SRC" || die "GRD_DATA_DIR $GRD_DATA_DIR from config.h is not in the binary (stale build dir?)"
 [ "$GRD_SHADER_DIR" = "$GRD_DATA_DIR/shaders" ] || die "unexpected GRD_SHADER_DIR $GRD_SHADER_DIR (not \$GRD_DATA_DIR/shaders)"
+RELOCATABLE=0
+if grep -aqF GPUPV_GRD_DATA_DIR "$DAEMON_SRC"; then RELOCATABLE=1; fi
 
 # data files for share/gnome-remote-desktop (same layout as a meson install)
 SHADERS=$( (ls "$SRC"/src/shaders/*_opt.spv "$BUILD"/src/shaders/*_opt.spv 2>/dev/null || true) | head -n 1)
@@ -167,6 +168,7 @@ RUNPATH=$(readelf -d "$D" | sed -n 's/.*RUNPATH.*\[\(.*\)\]/\1/p')
   echo "helper_dir=$HELPER"
   echo "wrappers=${WRAPPERS[*]}"
   echo "grd_data_dir=$GRD_DATA_DIR"
+  echo "grd_data_relocatable=$RELOCATABLE"
   echo "installed=$(date -Is)"
   (cd "$STAGE" && find . -type f ! -name MANIFEST -print0 | sort -z | xargs -0 sha256sum)
 } > "$STAGE/MANIFEST"
@@ -176,11 +178,11 @@ say "snapshot $LIB/$VER ($DVER, wrappers: ${WRAPPERS[*]}, content $CONTENT)"
 switch_current "$VER"
 fi
 
-# Compiled-in GRD_DATA_DIR: if it does not exist, make it a symlink to the snapshot's data dir (through
+# For legacy builds, if the compiled-in directory is missing, link it to the snapshot's data dir (through
 # `current`, so it follows snapshot switches). Never replaces an existing directory or a foreign symlink.
 # GPUPV_DATA_LINK=0 (tests) skips this.
 LINKT=$LIB/current/share/gnome-remote-desktop
-if [ "${GPUPV_DATA_LINK:-1}" = 1 ]; then
+if [ "$RELOCATABLE" = 0 ] && [ "${GPUPV_DATA_LINK:-1}" = 1 ]; then
   if [ -L "$GRD_DATA_DIR" ]; then
     cur_t=$(readlink "$GRD_DATA_DIR")
     case $cur_t in
