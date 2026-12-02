@@ -111,11 +111,12 @@ What gets built: gnome-remote-desktop 50.2 + the patch series in
 helper `grd-vaenc-next` (links only libva, libva-drm and libc) by `scripts/build-helper.sh`. Both build
 without root into directories you choose. Details: [`scripts/README.md`](../scripts/README.md).
 
-**a) Build dependencies (root, apt).** This is the documented path, but it was **not verified on the
-reference machine**: the reference build used a private sysroot of extracted `-dev` packages
-(now created by [`scripts/make-sysroot.sh`](../scripts/README.md#build-grdsh)). apt may also **upgrade parts of the running desktop stack** (PipeWire on the reference machine),
-which can drop a live session: do this before your first RDP use or on a fresh VM, from SSH, and reboot
-afterwards. Simulate first:
+**a) Build dependencies (root, apt).** CI verifies this route in a clean
+Ubuntu 26.04 container. The reference machine uses a private sysroot created
+by [`scripts/make-sysroot.sh`](../scripts/README.md#build-grdsh). Apt can upgrade
+running desktop components such as PipeWire and interrupt an RDP session.
+Choose a fresh VM or run the package installation before the first RDP use.
+Simulate first:
 
 ```bash
 deps="$(scripts/build-grd.sh --print-deps) $(scripts/build-helper.sh --print-deps) build-essential binutils python3 bubblewrap"

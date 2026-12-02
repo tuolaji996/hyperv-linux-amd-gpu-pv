@@ -20,9 +20,10 @@ around instead of fixing. Read this before relying on it.
   PowerShell scripts in `host/` has been run on a real Windows host yet** (CI parses and lints them; the
   reference VM was configured with Mirage's host script). The manual steps in [installation](installation.md)
   are the validated reference.
-- **Building against Ubuntu's `-dev` packages (apt) was not verified on the reference machine**, which built
-  against a private sysroot of extracted packages. Installing the build dependencies with apt may upgrade parts
-  of the running desktop stack (PipeWire on the reference machine); see [installation](installation.md#8-build-the-daemon-and-the-helper-user-level).
+- **APT dependency installation can affect a running desktop.** The apt build
+  route passed in a clean Ubuntu 26.04 container. The reference VM builds with
+  a private sysroot. Installing development packages through apt can upgrade
+  the guest's PipeWire or desktop libraries. See [installation](installation.md#8-build-the-daemon-and-the-helper-user-level).
 - **GPU desktop rendering is installed but not active** on the reference machine until its next reboot.
   The GPU-rendered desktop was tested in isolated sessions only (including with hardware encoding).
 

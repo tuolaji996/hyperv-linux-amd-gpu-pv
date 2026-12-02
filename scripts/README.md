@@ -56,8 +56,8 @@ On a machine with the packages listed by `--print-deps` installed, leave
 
 Verified (2026-11-29, in a scratch directory, with the reference sysroot): fresh clone, both series applied,
 tree hashes matched, build and install succeeded, `GNOME Remote Desktop 50.2` reported; 71 compiler warnings,
-the same count as the deployed build's log. Not verified: a build with system-installed `-dev` packages (the
-reference machine has none installed).
+the same count as the deployed build's log. The apt route passed in a clean
+Ubuntu 26.04 container. See [build validation](../benchmarks/validation/build/README.md).
 
 The compiled-in data directory of the result is `<prefix>/share/gnome-remote-desktop`; keep the prefix in
 place (see `deploy/README.md`, "Portability").
