@@ -7,7 +7,7 @@ records. The test uses D-Bus selection operations directly. It does not
 start a remote desktop daemon or touch clipboard contents in the current
 desktop session.
 
-On the Ubuntu 26.04 Mutter 50.1 build, a receiver waiting for a selection
+In the [Ubuntu 26.04 Mutter 50.1 capture](mutter-50.1-reference.json), a receiver waiting for a selection
 that never started got an empty result after 15.017 seconds. The writer
 then found its serial had expired. When the writer reported failure before
 opening the stream, Mutter acknowledged the D-Bus call after 2 ms and the
