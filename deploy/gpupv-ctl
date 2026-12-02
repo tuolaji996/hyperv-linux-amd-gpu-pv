@@ -773,6 +773,10 @@ path_within() {
 }
 GUARD_FAILS=0
 guard_refuse() { err "GPUPV_REQUIRE_TEST=1 but $*: refusing"; GUARD_FAILS=$((GUARD_FAILS + 1)); }
+test_port_is_safe() {
+  case $1 in ''|0*|*[!0-9]*|??????*|3389) return 1 ;; esac
+  [ "$1" -le 65535 ]
+}
 # Production defaults are checked against both $HOME and the passwd home directory, so a test run with a
 # fake HOME cannot reach the real live paths either.
 require_test_target() {
@@ -784,7 +788,7 @@ require_test_target() {
   case $UNIT in gpupv-test-*) ;; *) guard_refuse "the target unit is $UNIT (not gpupv-test-*)" ;; esac
   case $ROLLBACK_UNIT in gpupv-test-*) ;; *) guard_refuse "the rollback unit is $ROLLBACK_UNIT (not gpupv-test-*)" ;; esac
   [ "$ROLLBACK_UNIT" != "$live_rb" ] || guard_refuse "the rollback unit is the live $live_rb"
-  [ "$PORT" != 3389 ] || guard_refuse "the port is the live RDP port 3389"
+  test_port_is_safe "$PORT" || guard_refuse "the port $PORT is invalid or is the live RDP port 3389"
   case ${DROPIN_DIR%/} in */gpupv-test-*.d) ;; *) guard_refuse "the drop-in dir $DROPIN_DIR is not a gpupv-test-*.d dir" ;; esac
   for h in "${homes[@]}"; do
     path_within "$DROPIN_DIR" "$h/.config/systemd/user/$live_unit.d" && guard_refuse "the drop-in dir $DROPIN_DIR is the live one"
@@ -803,6 +807,13 @@ main() {
   # incomplete test setup can never fall through to the live service or its config, snapshots or state.
   if [ "${GPUPV_REQUIRE_TEST:-0}" = 1 ]; then
     require_test_target || exit $EXIT_USAGE
+    case $cmd in
+      probe|port-check)
+        test_port_is_safe "${1:-$PORT}" || {
+          guard_refuse "the port ${1:-$PORT} is invalid or is the live RDP port 3389"
+          exit "$EXIT_USAGE"
+        } ;;
+    esac
   fi
   case $cmd in
     help|-h|--help) cmd_help ;;

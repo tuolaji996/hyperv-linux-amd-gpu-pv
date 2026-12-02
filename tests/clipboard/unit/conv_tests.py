@@ -10,10 +10,16 @@ client->server text : SetData(CF_UNICODETEXT, utf16) -> GetData("text/plain"),
 server->client image: SetData("image/bmp", bmp) -> GetData(CF_DIB) (1625-1630)
 client->server image: SetData(CF_DIB, dib) -> GetData("image/bmp") (1837-1840)
 """
-import os, struct, subprocess, sys, tempfile, zlib
+import os, struct, subprocess, sys, tempfile
+from pathlib import Path
+
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, GLib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WCONV = os.path.join(HERE, "wconv")
+WCONV = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "wconv")
+EXTRACT = sys.argv[2] if len(sys.argv) > 2 else None
 CF_TEXT, CF_DIB, CF_UNICODETEXT, CF_DIBV5 = 1, 8, 13, 17
 results = []
 
@@ -23,14 +29,16 @@ def conv(src, dst, data):
         i, o = os.path.join(d, "in"), os.path.join(d, "out")
         open(i, "wb").write(data)
         p = subprocess.run([WCONV, str(src), str(dst), i, o], capture_output=True, text=True)
-        if p.returncode != 0:
+        if p.returncode == 2:
             return None
+        p.check_returncode()
         return open(o, "rb").read()
 
 
-def report(name, ok, detail=""):
-    results.append((name, ok, detail))
-    print(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}")
+def report(name, ok, detail="", known_limitation=False):
+    status = "PASS" if ok else "XFAIL" if known_limitation else "FAIL"
+    results.append(status)
+    print(f"{status}  {name}  {detail}")
 
 
 # ---------------------------------------------------------------- text
@@ -51,9 +59,11 @@ def s2c(name, text):
     raw = text.encode() + b"\0"
     out = conv("text/plain", CF_UNICODETEXT, raw)
     if out is None:
-        return report(f"text s2c {name}", False, "conversion failed (grd: 'Converting clipboard content for client failed')")
+        return report(f"text s2c {name}", False, "legacy WinPR rejects a literal surrogate escape",
+                      known_limitation=name == "literal_lone_surrogate_escape")
     got = out.decode("utf-16-le").split("\0")[0].replace("\r\n", "\n")
-    report(f"text s2c {name}", got == text, "" if got == text else f"got {got!r}")
+    legacy_unescape = name == "literal_escape_u00e9" and got == 'printf("é");'
+    report(f"text s2c {name}", got == text, "" if got == text else f"got {got!r}", legacy_unescape)
 
 
 def c2s(name, text, dst="text/plain"):
@@ -67,7 +77,11 @@ def c2s(name, text, dst="text/plain"):
         got = out.decode()
     except UnicodeDecodeError:
         got = repr(out)
-    report(f"text c2s[{dst}] {name}", got == text, "" if got == text else f"got {got!r}")
+    words = text.encode("utf-16-le")
+    escaped = "".join(chr(word) if word < 128 else f"\\u{word:04x}"
+                      for (word,) in struct.iter_unpack("<H", words))
+    legacy_escape = dst == "text/plain" and got == escaped
+    report(f"text c2s[{dst}] {name}", got == text, "" if got == text else f"got {got!r}", legacy_escape)
 
 
 for n, t in TEXTS.items():
@@ -178,48 +192,73 @@ for label, kw in [("32bpp BI_RGB bottom-up", dict(bpp=32)),
 
 d = dib(W, H, PX, bpp=32, compression=3, v5=True)
 out = conv(CF_DIBV5, "image/bmp", d)
-report("image c2s CF_DIBV5->image/bmp", out is not None, "" if out else "no synthesizer / conversion failed")
+if out is None:
+    report("image c2s CF_DIBV5->image/bmp", False, "WinPR has no DIBV5 synthesizer", True)
+else:
+    parsed, error = parse_bmp_or_dib(out, True)
+    report("image c2s CF_DIBV5->image/bmp", bool(parsed) and cmp_px(PX, parsed[-1], alpha=False) == 0, error)
 
 # server -> client: image/bmp as written by gdk-pixbuf (what GTK apps offer)
-try:
-    import gi
-    gi.require_version("GdkPixbuf", "2.0")
-    from gi.repository import GdkPixbuf, GLib
-    for alpha in (False, True):
-        pb = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, alpha, 8, W, H)
-        pix = bytearray(pb.get_pixels())
-        rs, nc = pb.get_rowstride(), pb.get_n_channels()
-        for y in range(H):
-            for x in range(W):
-                R, G, B, A = PX[y * W + x]
-                pix[y * rs + x * nc:y * rs + x * nc + 3] = bytes((R, G, B))
-                if alpha:
-                    pix[y * rs + x * nc + 3] = A
-        pb = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(pix)), GdkPixbuf.Colorspace.RGB, alpha, 8, W, H, rs)
-        ok, bmp = pb.save_to_bufferv("bmp", [], [])
-        out = conv("image/bmp", CF_DIB, bytes(bmp))
-        if out is None:
-            report(f"image s2c image/bmp(gdk-pixbuf alpha={alpha})->CF_DIB", False, "conversion failed")
-            continue
-        parsed, err = parse_bmp_or_dib(out, False)
-        w, h, bpp, comp, hsz, px = parsed
-        report(f"image s2c image/bmp(gdk-pixbuf alpha={alpha})->CF_DIB", cmp_px(PX, px, alpha=False) == 0,
-               f"src bmp {len(bmp)}B ({struct.unpack_from('<H', bytes(bmp), 28)[0]}bpp) -> DIB {w}x{h} {bpp}bpp comp={comp} hdr={hsz}")
-        ok, png = pb.save_to_bufferv("png", [], [])
-        out = conv("image/png", CF_DIB, bytes(png))
-        report(f"image s2c image/png->CF_DIB (alpha={alpha})", out is not None, "" if out else "WinPR built without PNG support")
-except Exception as e:
-    print("gdk-pixbuf tests skipped:", e)
+for alpha in (False, True):
+    pb = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, alpha, 8, W, H)
+    pix = bytearray(pb.get_pixels())
+    rs, nc = pb.get_rowstride(), pb.get_n_channels()
+    for y in range(H):
+        for x in range(W):
+            R, G, B, A = PX[y * W + x]
+            pix[y * rs + x * nc:y * rs + x * nc + 3] = bytes((R, G, B))
+            if alpha:
+                pix[y * rs + x * nc + 3] = A
+    pb = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(pix)), GdkPixbuf.Colorspace.RGB, alpha, 8, W, H, rs)
+    ok, bmp = pb.save_to_bufferv("bmp", [], [])
+    out = conv("image/bmp", CF_DIB, bytes(bmp))
+    if out is None:
+        report(f"image s2c image/bmp(gdk-pixbuf alpha={alpha})->CF_DIB", False, "conversion failed")
+        continue
+    parsed, err = parse_bmp_or_dib(out, False)
+    w, h, bpp, comp, hsz, px = parsed
+    report(f"image s2c image/bmp(gdk-pixbuf alpha={alpha})->CF_DIB", cmp_px(PX, px, alpha=False) == 0,
+           f"src bmp {len(bmp)}B ({struct.unpack_from('<H', bytes(bmp), 28)[0]}bpp) -> DIB {w}x{h} {bpp}bpp comp={comp} hdr={hsz}")
+    ok, png = pb.save_to_bufferv("png", [], [])
+    out = conv("image/png", CF_DIB, bytes(png))
+    name = f"image s2c image/png->CF_DIB (alpha={alpha})"
+    if out is None:
+        report(name, False, "WinPR has no PNG synthesizer; GRD uses its own converter", True)
+    else:
+        parsed, error = parse_bmp_or_dib(out, False)
+        report(name, bool(parsed) and cmp_px(PX, parsed[-1], alpha=False) == 0, error)
+
+    if EXTRACT:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.png"
+            result = Path(directory) / "output.dib"
+            source.write_bytes(bytes(png))
+            subprocess.run([EXTRACT, source, result], check=True)
+            parsed, error = parse_bmp_or_dib(result.read_bytes(), False)
+            expected = [(r, g, b, a if alpha else 255) for r, g, b, a in PX]
+            # Cairo premultiplies alpha, so unpremultiplication can round RGB by one.
+            pixels_ok = bool(parsed) and parsed[:2] == (W, H) and all(
+                max(abs(a - b) for a, b in zip(want[:3], got[:3])) <= 1 and want[3] == got[3]
+                for want, got in zip(expected, parsed[-1], strict=True)
+            )
+            report(f"GRD PNG->DIB alpha={alpha}", pixels_ok, error)
+            result.unlink()
+            source.write_bytes(bytes(png)[:24])
+            rejected = subprocess.run([EXTRACT, source, result], capture_output=True, check=True)
+            report(f"GRD rejects truncated PNG alpha={alpha}",
+                   b"FAIL(clean)" in rejected.stdout and not result.exists())
 
 # ---------------------------------------------------------------- html
 html = "<b>bold</b> 中文 😀"
 out = conv("text/html", "HTML Format", html.encode() + b"\0")
 report("html s2c text/html->HTML Format", out is not None and b"StartFragment" in out,
-       (out or b"")[:60].decode(errors="replace").replace("\r\n", " | "))
+       (out or b"")[:60].decode(errors="replace").replace("\r\n", " | "),
+       known_limitation=out is None)
 if out:
     back = conv("HTML Format", "text/html", out)
     got = back.split(b"\0")[0].decode(errors="replace") if back else None
     report("html c2s HTML Format->text/html (roundtrip)", got is not None and html in got, repr(got)[:120])
 
 print()
-print(f"{sum(1 for r in results if r[1])}/{len(results)} passed")
+print(f"{results.count('PASS')} passed, {results.count('XFAIL')} known WinPR limitations, {results.count('FAIL')} failed")
+sys.exit("FAIL" in results)
