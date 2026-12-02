@@ -41,7 +41,7 @@ jobs:
             apt-get install -y --no-install-recommends "${deps[@]}"
           else
             plan=$(apt-get -s --no-install-recommends install "${deps[@]}")
-            mapfile -t runtime < <(awk '$1 == "Inst" && $2 !~ /-(dev|multidev)(:[^ ]+)?$/ {print $2}' <<< "$plan")
+            mapfile -t runtime < <(awk '$1 == "Inst" && $2 !~ /-(dev|dev-bin|multidev)(:[^ ]+)?$/ {print $2}' <<< "$plan")
             apt-get install -y --no-install-recommends "${runtime[@]}"
             for package in "${deps[@]}"; do
               if [[ $package == *-dev ]] && dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null | grep -qx installed; then

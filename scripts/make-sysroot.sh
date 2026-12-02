@@ -40,12 +40,14 @@ mkdir "$scratch/download" "$scratch/root"
 package_names=$("$here/build-grd.sh" --print-deps)
 package_names+=" $("$here/build-helper.sh" --print-deps)"
 read -r -a build_dependencies <<< "$package_names"
-# GIO's pkg-config metadata names its schema compiler under the library
-# directory. Carry that package even when the host already has it installed.
+# GIO's pkg-config metadata names the schema compiler and the D-Bus code
+# generator. Carry the tool packages even when they are already installed.
 apt-get -s --no-install-recommends install "${build_dependencies[@]}" > "$scratch/plan"
-if ! grep -q '^Inst libglib2.0-0t64 ' "$scratch/plan"; then
-  apt-get -s --reinstall --no-install-recommends install libglib2.0-0t64 >> "$scratch/plan"
-fi
+for tool_package in libglib2.0-0t64 libglib2.0-dev-bin; do
+  if ! awk -v package="$tool_package" '$1 == "Inst" && $2 == package {found=1} END {exit !found}' "$scratch/plan"; then
+    apt-get -s --reinstall --no-install-recommends install "$tool_package" >> "$scratch/plan"
+  fi
+done
 # APT's Inst lines identify package, architecture (when needed) and resolved version.
 awk '/^Inst / {
   for (field = 3; field <= NF; field++) {
@@ -87,9 +89,13 @@ if [[ -d $scratch/root ]]; then
   exit 1
 fi
 printf '# Added %s packages. Pass --sysroot %q to either build script.\n' "${#packages[@]}" "$destination"
+# The variables expand when the emitted shell commands are sourced.
+# shellcheck disable=SC2016
 printf 'export PATH=%q:$PATH\n' "$destination/usr/bin"
 printf 'export PKG_CONFIG_SYSROOT_DIR=%q\n' "$destination"
 printf 'export PKG_CONFIG_LIBDIR=%q\n' \
   "$destination/usr/lib/$triplet/pkgconfig:$destination/usr/share/pkgconfig:/usr/lib/$triplet/pkgconfig:/usr/share/pkgconfig"
+# shellcheck disable=SC2016
 printf 'export CPATH=%q${CPATH:+:$CPATH}\n' "$destination/usr/include:$destination/usr/include/$triplet"
+# shellcheck disable=SC2016
 printf 'export LIBRARY_PATH=%q${LIBRARY_PATH:+:$LIBRARY_PATH}\n' "$destination/usr/lib/$triplet"
