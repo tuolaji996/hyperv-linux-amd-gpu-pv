@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Build, verify, or stage a portable GPUPV archive without changing a user service."""
+
+import argparse
+import hashlib
+import io
+import json
+import re
+import tarfile
+import tempfile
+from pathlib import Path, PurePosixPath
+
+KIT = Path(__file__).resolve().parent
+DAEMON = "snapshot/bin/gnome-remote-desktop-daemon"
+HELPER = "snapshot/helper/grd-vaenc-next"
+PREFLIGHT = "snapshot/libexec/gpupv-preflight"
+DATA = "snapshot/share/gnome-remote-desktop"
+WRAPPERS = {
+    "snapshot/helper/helper-bwrap.sh",
+    "snapshot/helper/helper-ns.sh",
+}
+EXECUTABLES = {DAEMON, HELPER, PREFLIGHT, "gpupv-install", "gpupv-ctl"} | WRAPPERS
+REQUIRED = {
+    DAEMON, HELPER, PREFLIGHT,
+    f"{DATA}/shaders/grd-avc-dual-view_opt.spv",
+    "gpupv-install", "gpupv-ctl",
+    "units/60-gpupv.conf", "units/encoder.conf.avc444", "units/gpupv-auto-rollback.service",
+}
+OPTIONAL = WRAPPERS | {
+    f"{DATA}/grd-cuda-avc-utils_30.ptx",
+    f"{DATA}/grd-cuda-damage-utils_30.ptx",
+    "snapshot/share/ref/org.gnome.desktop.remote-desktop.gschema.xml",
+    "snapshot/share/ref/org.gnome.desktop.remote-desktop.enums.xml",
+}
+LOCAL_ONLY = {"MANIFEST", "helper/helper-ns.conf", "share/gnome-remote-desktop/grd.conf"}
+MAX_FILE_SIZE = 64 * 1024 * 1024
+VERSION = re.compile(r"[0-9][A-Za-z0-9._-]{0,63}")
+
+
+def valid_payload(names):
+    if not REQUIRED <= names or not WRAPPERS & names or names - (REQUIRED | OPTIONAL):
+        raise ValueError("Archive payload has missing or unsupported files")
+
+
+def pack(snapshot, version, output):
+    if not VERSION.fullmatch(version):
+        raise ValueError("Invalid archive version")
+    old_manifest = (snapshot / "MANIFEST").read_text().splitlines()
+    if "grd_data_relocatable=1" not in old_manifest:
+        raise ValueError("Build and install a relocatable snapshot before packaging")
+
+    files = {}
+    for entry in snapshot.rglob("*"):
+        if entry.is_symlink():
+            raise ValueError(f"Symbolic link in snapshot: {entry.name}")
+        if entry.is_dir():
+            continue
+        name = entry.relative_to(snapshot).as_posix()
+        if name in LOCAL_ONLY:
+            continue
+        if not entry.is_file() or f"snapshot/{name}" not in REQUIRED | OPTIONAL:
+            raise ValueError(f"Unexpected snapshot file: {name}")
+        files[f"snapshot/{name}"] = entry
+    for name in REQUIRED:
+        if not name.startswith("snapshot/"):
+            files[name] = KIT / name
+    valid_payload(set(files))
+
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        staged = Path(tmp) / "archive"
+        sums = {}
+        with tarfile.open(staged, "w:zst") as archive:
+            for name, source in sorted(files.items()):
+                if source.stat().st_size > MAX_FILE_SIZE:
+                    raise ValueError(f"File too large: {name}")
+                raw = source.read_bytes()
+                sums[name] = hashlib.sha256(raw).hexdigest()
+                add_file(archive, name, raw)
+            manifest = json.dumps(
+                {"format": 1, "version": version, "sha256": sums},
+                indent=2,
+            ).encode() + b"\n"
+            add_file(archive, "MANIFEST", manifest)
+        output.hardlink_to(staged)
+
+
+def add_file(archive, name, raw):
+    info = tarfile.TarInfo(name)
+    info.mode = 0o755 if name in EXECUTABLES else 0o644
+    info.size = len(raw)
+    archive.addfile(info, io.BytesIO(raw))
+
+
+def verify(path, destination=None):
+    found = {}
+    manifest = None
+    with tarfile.open(path, "r|zst") as archive:
+        for item in archive:
+            name = item.name
+            if not item.isfile() or name not in REQUIRED | OPTIONAL | {"MANIFEST"}:
+                raise ValueError(f"Unsupported archive member: {name!r}")
+            if name in found or (name == "MANIFEST" and manifest is not None):
+                raise ValueError(f"Duplicate archive member: {name}")
+            limit = 16 * 1024 if name == "MANIFEST" else MAX_FILE_SIZE
+            if item.size < 1 or item.size > limit:
+                raise ValueError(f"Invalid archive member size: {name}")
+            with archive.extractfile(item) as payload:
+                raw = payload.read(item.size + 1)
+            if len(raw) != item.size:
+                raise ValueError(f"Truncated archive member: {name}")
+            if name == "MANIFEST":
+                manifest = json.loads(raw)
+                continue
+
+            found[name] = hashlib.sha256(raw).hexdigest()
+            if destination is not None:
+                target = destination.joinpath(*PurePosixPath(name).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+                target.chmod(0o755 if name in EXECUTABLES else 0o644)
+
+    valid_payload(set(found))
+    if (not isinstance(manifest, dict) or manifest.get("format") != 1
+            or not isinstance(manifest.get("version"), str)
+            or not VERSION.fullmatch(manifest["version"]) or manifest.get("sha256") != found):
+        raise ValueError("Invalid manifest or payload checksum mismatch")
+    if destination is not None:
+        (destination / "MANIFEST").write_text(json.dumps(manifest, indent=2) + "\n")
+    return manifest["version"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    package = sub.add_parser("pack")
+    package.add_argument("snapshot", type=Path)
+    package.add_argument("version")
+    package.add_argument("output", type=Path)
+    checker = sub.add_parser("verify")
+    checker.add_argument("archive", type=Path)
+    stage = sub.add_parser("stage")
+    stage.add_argument("archive", type=Path)
+    stage.add_argument("directory", type=Path, help="a new private parent for the staged version")
+    args = parser.parse_args()
+
+    try:
+        if args.action == "pack":
+            pack(args.snapshot, args.version, args.output)
+            print(args.output)
+        elif args.action == "verify":
+            print(f"Verified GPUPV archive {verify(args.archive)}")
+        else:
+            args.directory.mkdir(mode=0o700)
+            try:
+                with tempfile.TemporaryDirectory(dir=args.directory) as tmp:
+                    payload = Path(tmp) / "payload"
+                    version = verify(args.archive, payload)
+                    payload.rename(args.directory / version)
+            except (OSError, ValueError, tarfile.TarError):
+                args.directory.rmdir()
+                raise
+            print(args.directory / version)
+    except (OSError, ValueError, tarfile.TarError) as error:
+        parser.exit(1, f"gpupv-install: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

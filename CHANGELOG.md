@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 - The deployment snapshot supplies its own Vulkan shaders and CUDA PTX files to a freshly built daemon
   through the service environment.
+- Add local portable archive packaging, checksum verification and staging.
 
 ## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 

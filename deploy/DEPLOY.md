@@ -90,6 +90,27 @@ keeps its binary until then; gpupv-ctl sees the changed `GPUPV_SNAPSHOT` (or wra
 and restarts. **Return to an older snapshot:** `install.sh --list`, `install.sh --activate <version>`, then
 `gpupv-ctl <mode>`.
 
+### Portable archive staging
+
+Use Python 3.14 from Ubuntu 26.04 and a snapshot built with runtime data relocation.
+
+```bash
+deploy/gpupv-install pack "$HOME/.local/lib/gpupv/current" 1.1-test gpupv-1.1-test.tar.zst
+deploy/gpupv-install verify gpupv-1.1-test.tar.zst
+deploy/gpupv-install stage gpupv-1.1-test.tar.zst ./gpupv-staged
+```
+
+The archive contains the snapshot payload, controller, unit templates and
+the staging script. Its versioned manifest lists every payload file by
+SHA-256. The verifier checks integrity against the manifest. Obtain an
+archive from a source you trust. Proprietary GPU files, local driver paths
+and host configuration stay on the source machine.
+
+Staging writes the verified files under the new directory you name.
+Archive-to-service installation, upgrade with rollback, uninstall, and
+acceptance on a second VM are still pending. Use the source installer above
+for current service deployment.
+
 ## 2. Switching modes (first deployment)
 
 Run it **from SSH**, or accept that your own RDP session drops for a few seconds (gpupv-ctl keeps running and

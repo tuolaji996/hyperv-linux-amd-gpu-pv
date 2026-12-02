@@ -80,8 +80,9 @@ around instead of fixing. Read this before relying on it.
 - `gpupv-ctl test-rollback` deliberately provokes a crash loop and interrupts RDP until the automatic
   rollback completes.
 - Current patched builds resolve shader and CUDA data from the installed snapshot. Legacy builds may depend
-  on a symlink at the compiled-in data path. Release archives and second-VM portability validation remain on
-  the roadmap. Snapshots still require system libraries and the locally sourced AMD driver files.
+  on a symlink at the compiled-in data path. Portable archives can be staged for validation.
+  Archive-to-service installation, upgrade with rollback, uninstall, and second-VM portability validation
+  remain on the roadmap. Snapshots require system libraries and the locally sourced AMD driver files.
 - An optional AppArmor profile is provided for the namespace wrapper but is not needed with bubblewrap and was
   not part of the validated deployment.
 
