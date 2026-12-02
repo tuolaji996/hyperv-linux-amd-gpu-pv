@@ -1,10 +1,10 @@
 {
   "settled_psnr_db": {
-    "source": "benchmarks/final/runs/B_pix_*/psnr.txt, minimum of the 4-second Y/Cb/Cr records at 1080p and 1440p, minus 3 dB and rounded down",
+    "source": "benchmarks/final/runs/B_pix_*/psnr.txt, minimum of the 4-second Y/Cb/Cr records at 1080p and 1440p, minus 3 dB and rounded down. x264 gradient luma gets a 5.6 dB margin based on the repeated measurements in benchmarks/validation/regression/gradients.md.",
     "sw": {
       "whole screen": [38, 34, 35],
       "coloured text swatches": [37, 31, 32],
-      "gradients": [37, 37, 36],
+      "gradients": [35, 37, 36],
       "1-px chroma patterns": [39, 34, 35],
       "terminal text": [38, 32, 33],
       "code (syntax colours)": [38, 35, 34]
@@ -38,8 +38,8 @@
     "source": "benchmarks/engineering/fault-injection/REPORT.md F1 and F2 measure up to 10.74 s to return to hardware. Allow 2.26 s for workload and scheduling variance.",
     "max_seconds": 13
   },
-  "sigstop_psnr_db": {
-    "source": "benchmarks/final/runs/K_hw444_stop/psnr.txt, gradient Y/Cb/Cr at 4 seconds after motion minus 3 dB and rounded down. Other regions use the no-fault floors.",
+  "recovery_psnr_db": {
+    "source": "benchmarks/final/runs/K_hw444_stop/psnr.txt, gradient Y/Cb/Cr at 4 seconds after motion minus 3 dB and rounded down. Apply to both fault cases based on the 22-second replays in benchmarks/validation/regression/gradients.md. Other regions use the no-fault floors.",
     "gradients": [31, 37, 36]
   },
   "recycle": {

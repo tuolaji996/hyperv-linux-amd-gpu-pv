@@ -122,8 +122,8 @@ def check(run, mode, case, cycles, thresholds):
         check_soak(run, thresholds["soak"], cycles)
         return
     floors = thresholds["settled_psnr_db"][mode]
-    if case == "fault-stop":
-        floors = {**floors, "gradients": thresholds["sigstop_psnr_db"]["gradients"]}
+    if case in {"fault-kill", "fault-stop"}:
+        floors = {**floors, "gradients": thresholds["recovery_psnr_db"]["gradients"]}
     check_psnr(read(run, "psnr.txt"), floors, "-- 4s after motion stopped")
 
 
