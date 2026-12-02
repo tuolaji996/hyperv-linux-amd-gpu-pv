@@ -27,6 +27,14 @@ path on the wire. The 4096×4096 hardware limit applies to the individual
 encoder input surface, so inspect each surface when the combined desktop is
 wider than 4096 pixels.
 
+For the recorded FreeRDP run, give the client-side headless GNOME Shell two
+`--virtual-monitor WxH` arguments and connect with `/multimon:force`.
+After the private RDP session brings up both guest outputs, start
+`python3 tests/display/dual-monitor-motion.py` on that private guest
+Wayland display. This needs GTK 4 and PyGObject. Read the two monitor
+geometries, helper starts, and encode-session close summaries in the
+isolated daemon log.
+
 ## HiDPI
 
 Repeat with 150% and 200% client desktop scale. Where FreeRDP exposes the

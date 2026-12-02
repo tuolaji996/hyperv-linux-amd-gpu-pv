@@ -34,3 +34,20 @@ surface for both connections. The gradient chroma floor failed at both
 requested scales. The run did not independently establish the effective
 guest UI scale or pixel-exact rendering, which still needs client-side
 validation. See the per-run numeric records for the other regions.
+
+## Multiple monitors
+
+SDL FreeRDP used `/multimon:force` with two virtual outputs. The isolated
+server displayed independent motion on both monitors using
+[the GTK workload](../../../tests/display/dual-monitor-motion.py).
+
+| Arrangement | Combined width | Hardware helper inputs | Hardware pictures across the two sessions |
+|---|---:|---|---|
+| 1920×1080 + 1920×1080 | 3840 | 1920×1088 and 1920×1088 | 257 and 267 |
+| 2560×1440 + 1920×1080 | 4480 | 2560×1440 and 1920×1088 | 252 and 253 |
+
+Each output had its own encode session and hardware helper while there
+was motion on both screens. The 1080-line surfaces were padded to
+1088 for encoding. The mixed layout exceeded 4096 pixels in aggregate
+and still used two smaller hardware sessions. Window movement across
+the seam and native Windows or macOS client behavior remain unverified.
