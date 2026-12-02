@@ -276,3 +276,11 @@ In a non-login SSH command the user bus address may be missing. Prefix with
 Expected: the Mesa/AMD encode path leaks about one eventfd per encoded picture. The daemon
 replaces the helper with a fresh one at 100,000 pictures (default recycle threshold in the patches). `gpupv-ctl status` shows the current count. Not fixed
 upstream; see [Known limitations](known-limitations.md).
+
+## RDP audio is silent on the client
+
+Select playback on the client and verify that the RDP sink and capture stream
+are active and unmuted in the guest. Compare the advertised codec, chosen
+codec and client wave confirmations while playing a test tone. Follow the
+[isolated audio procedure](validation/rdp-audio.md) to compare mstsc and FreeRDP
+against both daemon builds.

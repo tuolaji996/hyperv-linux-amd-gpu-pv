@@ -258,6 +258,8 @@ Mesa 26.0.x 在这条路径中存在 eventfd 泄漏，也可能偶尔在 GPU fen
 
 完整命令参考和退出码见 [installation.md](docs/installation.md) 与 [rollback.md](docs/rollback.md)。
 
+原生 RDP 客户端的画面与剪贴板测试步骤见[验证指南](docs/validation/native-clients.md)。
+
 ## 已知限制
 
 - 目前只有 RX 6900 XT 参考配置完成过端到端验证。

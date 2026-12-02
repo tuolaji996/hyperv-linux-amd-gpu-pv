@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- Added native-client procedures for visual checks, clipboard, input-to-photon latency and RDP playback diagnosis.
+
 ## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 
 First public release candidate: AMD GPU-PV acceleration for a regular Hyper-V Ubuntu VM with hardware

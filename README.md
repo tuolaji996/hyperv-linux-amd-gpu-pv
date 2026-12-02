@@ -258,6 +258,8 @@ The scripted-client matrix passed 62 of 68 cases with the patches, compared with
 
 The full command reference and exit codes are in [installation.md](docs/installation.md) and [rollback.md](docs/rollback.md).
 
+Native clients can use the [visual and clipboard validation guides](docs/validation/native-clients.md).
+
 ## Known limitations
 
 - Only the RX 6900 XT reference setup has been demonstrated end to end.

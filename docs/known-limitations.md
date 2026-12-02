@@ -65,7 +65,7 @@ around instead of fixing. Read this before relying on it.
 - Automated tests used the FreeRDP 3.32.2 SDL client with software decoding on the same VM.
 - **mstsc and the macOS Windows App were not visually validated.** Three real Windows-client sessions at
   2560 × 1440 used the hardware AVC444v2 path without encoder failures (protocol-level evidence only). The
-  long-term-reference structure (scheme 2) is standard H.264, but Microsoft decoders were not tested with it.
+  long-term-reference structure (scheme 2) is standard H.264. See [the native results matrix](../benchmarks/validation/native-clients.md).
   `gpupv-ctl avc444` always uses scheme 2 in this release (the other schemes are engineering options; a
   selectable scheme is planned for V1.1, see [ROADMAP](../ROADMAP.md)); the supported fallback is
   `gpupv-ctl avc420`.
