@@ -9,7 +9,8 @@ The system has three independent layers. Each can be used, disabled or rolled ba
 1. **GPU-PV guest stack** (root, one-time): dxgkrnl, the Mesa D3D12 Gallium driver and user-mode driver
    files from the host. Gives OpenGL 4.6 and a VA-API encoder. See [linux-guest-setup](linux-guest-setup.md).
 2. **GPU desktop rendering** (user-level, optional): GNOME Shell of the headless session rendered with
-   Mesa D3D12. On the reference machine this is **installed but not active** until the next reboot.
+   Mesa D3D12. The reference results cover isolated headless sessions. Verify the live renderer
+   from the session before comparing its performance.
 3. **Hardware RDP encoding** (user-level): a patched GNOME Remote Desktop 50.2 daemon plus an
    out-of-process encoder helper, managed by `gpupv-ctl` with automatic rollback. See
    [installation](installation.md) and [rollback](rollback.md).

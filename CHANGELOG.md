@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] — proposed
+
+- Reorganised the English and Simplified Chinese setup and troubleshooting guides.
+- Routed setup questions and compatibility discussion to GitHub Discussions.
+- Recorded the upstream Mesa eventfd leak fix and Ubuntu backport request.
+
+The release candidate's validation scope applies. Native client acceptance and
+upstream clipboard submissions have their own gates in the V1.1 tracker.
+
 ## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 
 First public release candidate: AMD GPU-PV acceleration for a regular Hyper-V Ubuntu VM with hardware

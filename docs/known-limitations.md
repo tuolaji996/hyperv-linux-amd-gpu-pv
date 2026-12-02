@@ -23,8 +23,9 @@ around instead of fixing. Read this before relying on it.
 - **Building against Ubuntu's `-dev` packages (apt) was not verified on the reference machine**, which built
   against a private sysroot of extracted packages. Installing the build dependencies with apt may upgrade parts
   of the running desktop stack (PipeWire on the reference machine); see [installation](installation.md#8-build-the-daemon-and-the-helper-user-level).
-- **GPU desktop rendering is installed but not active** on the reference machine until its next reboot.
-  The GPU-rendered desktop was tested in isolated sessions only (including with hardware encoding).
+- **GPU desktop rendering results come from isolated test sessions** on the reference
+  machine, including sessions with hardware encoding. The active renderer depends on
+  the scoped session configuration and its runtime probe.
 
 ## GPU-PV and drivers
 

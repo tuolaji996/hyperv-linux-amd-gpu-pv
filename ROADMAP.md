@@ -6,8 +6,8 @@ Priorities may change with compatibility reports.
 ## V1.0 (done, v1.0.0-rc.1)
 
 - AMD GPU-PV integration in a regular Hyper-V Ubuntu VM; OpenGL 4.6 through Mesa D3D12.
-- Scoped GNOME GPU desktop rendering configuration (installed; on the reference machine inactive until its
-  next reboot).
+- Scoped GNOME GPU desktop rendering configuration with isolated D3D12 and
+  llvmpipe benchmark runs.
 - Hardware AVC420 and AVC444v2 RDP encoding for GNOME Remote Desktop 50.2; per-view long-term references
   (scheme 2).
 - Software (x264) fallback, watchdog recovery, helper recycling, bitstream and IDR validation.
