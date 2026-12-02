@@ -89,13 +89,14 @@ def png_bytes(img):
     return b.getvalue()
 
 
-def dib_bytes(img, bpp=32, bitfields=False, v5=False):
-    """Windows CF_DIB / CF_DIBV5 as rdpclip transfers it (bottom-up)."""
+def dib_bytes(img, bpp=32, bitfields=False, v5=False, top_down=False):
+    """Make packed CF_DIB or CF_DIBV5, with straight alpha in V5."""
     w, h = img.size
     raw = img.convert("RGBA").tobytes()
     stride = ((w * bpp + 31) // 32) * 4
     rows = []
-    for y in range(h - 1, -1, -1):
+    row_order = range(h) if top_down else range(h - 1, -1, -1)
+    for y in row_order:
         r = raw[y * w * 4:(y + 1) * w * 4]
         if bpp == 32:
             row = bytearray(len(r))
@@ -106,16 +107,17 @@ def dib_bytes(img, bpp=32, bitfields=False, v5=False):
         row += b"\0" * (stride - len(row))
         rows.append(bytes(row))
     bits = b"".join(rows)
+    height = -h if top_down else h
     comp = 3 if (bitfields or v5) else 0
     if v5:
-        hdr = struct.pack("<IiiHHIIiiII", 124, w, h, 1, bpp, comp, len(bits), 2835, 2835, 0, 0)
+        hdr = struct.pack("<IiiHHIIiiII", 124, w, height, 1, bpp, comp, len(bits), 2835, 2835, 0, 0)
         hdr += struct.pack("<IIII", 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000)
         hdr += struct.pack("<I", 0x73524742)  # LCS_sRGB
         hdr += b"\0" * 36 + struct.pack("<III", 0, 0, 0)  # endpoints + gamma
         hdr += struct.pack("<IIII", 4, 0, 0, 0)  # intent, profile data/size, reserved
         assert len(hdr) == 124
         return hdr + bits
-    hdr = struct.pack("<IiiHHIIiiII", 40, w, h, 1, bpp, comp, len(bits), 2835, 2835, 0, 0)
+    hdr = struct.pack("<IiiHHIIiiII", 40, w, height, 1, bpp, comp, len(bits), 2835, 2835, 0, 0)
     masks = struct.pack("<III", 0x00FF0000, 0x0000FF00, 0x000000FF) if bitfields else b""
     return hdr + masks + bits
 

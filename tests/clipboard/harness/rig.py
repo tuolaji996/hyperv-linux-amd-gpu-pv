@@ -112,7 +112,8 @@ class Rig:
         base = dict(os.environ)
         for k in ("WAYLAND_DISPLAY", "DISPLAY", "GALLIUM_DRIVER", "LIBVA_DRIVER_NAME", "GSK_RENDERER"):
             base.pop(k, None)
-        base.update(XDG_RUNTIME_DIR=RUN, PIPEWIRE_RUNTIME_DIR="/run/user/1000",
+        base.update(XDG_RUNTIME_DIR=RUN,
+                    PIPEWIRE_RUNTIME_DIR=base.get("PIPEWIRE_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
                     GALLIUM_DRIVER="llvmpipe", LIBGL_ALWAYS_SOFTWARE="1")
         self.base = base
         self.debug = debug
@@ -121,6 +122,8 @@ class Rig:
     def start_server(self):
         if bench_locked():
             raise RuntimeError("benchmark lock present")
+        if self.port_listeners():
+            raise RuntimeError("the isolated clipboard test port 3392 is already in use")
         env = dict(self.base, GSETTINGS_BACKEND="memory")
         self.shell = Proc("gnome-shell", ["gnome-shell", "--headless", "--wayland-display", "wayland-clipsrv",
                                           "--no-x11"], env, f"{self.out}/shell.log")
@@ -132,6 +135,7 @@ class Rig:
         time.sleep(2)
         genv = dict(self.base, XDG_DATA_HOME=f"{CF}/grd-test-data", XDG_CONFIG_HOME=f"{CF}/config",
                     GSETTINGS_BACKEND="keyfile")
+        genv.pop("GALLIUM_DRIVER", None)
         if self.debug:
             genv["G_MESSAGES_DEBUG"] = "all"
         self.grd = Proc("grd", [f"{CF}/prefix-{self.variant}/libexec/gnome-remote-desktop-daemon",
@@ -147,20 +151,18 @@ class Rig:
             raise RuntimeError("agent did not start")
         # wait for grd to listen
         for _ in range(100):
-            if self.port_open():
+            if f"pid={self.grd.p.pid}," in self.port_listeners():
                 return
             time.sleep(0.2)
         raise RuntimeError("grd not listening on 3392")
 
     @staticmethod
-    def port_open():
-        try:
-            out = subprocess.run(["ss", "-ltnH", "sport = :3392"], capture_output=True, text=True).stdout
-            return "3392" in out
-        except Exception:
-            return False
+    def port_listeners():
+        return subprocess.check_output(["ss", "-ltnHp", "sport = :3392"], text=True)
 
     def connect_client(self, caps="0x3E"):
+        if f"pid={self.grd.p.pid}," not in self.port_listeners():
+            raise RuntimeError("the listener is not the isolated test daemon")
         env = dict(self.base)
         self.client = Proc("cliprobe", [f"{HARNESS}/cliprobe", "127.0.0.1", "3392", "cliptest",
                                         f"{CF}/grd-test-data/test-password", caps], env, f"{self.out}/client.log", stdin=True)

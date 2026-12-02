@@ -49,6 +49,7 @@ gets old content or a failure.
 | 0008 | Wait longer (14 s, below Mutter's 15 s) for the content of client formats (root cause 4) | this project |
 | 0009 | Limit the size of PNG images converted to CF_DIB | this project (review finding) |
 | 0010 | Convert 16-bit PNG images to CF_DIB as well | this project (review finding) |
+| 0011 | Exchange CF_DIBV5 and synthesize PNG for DIB-only client copies | this project |
 
 Extra hardening beyond the six root causes:
 
@@ -96,8 +97,17 @@ and a scripted CLIPRDR client that emulates the format sets mstsc sends. The pro
   DIBs and the 50 ms coalescing delay still needs to be checked.
 - **Mutter limits remain:** Mutter's 15 s transfer cleanup, and its clipboard manager keeps only the first
   4 MB of text after the source app closes.
-- **DIB-only Windows copies** (PrintScreen, some apps) are offered to Linux as `image/bmp` only; no
-  `image/png` is synthesised (upstream issue #313). **`CF_DIBV5`** is not converted.
+- When a client exposes only CF_DIB or CF_DIBV5, the daemon offers Linux `image/png` and
+  `image/bmp`. Native PNG is preferred. For DIB-only PNG synthesis, V5 takes priority when
+  available because it can describe an alpha channel. Linux PNG is also offered to clients as
+  CF_DIBV5 with an explicit alpha mask, alongside PNG and CF_DIB. The daemon advertises V5
+  for any available PNG because pixel alpha is known only when the source is read.
+- The converter supports uncompressed 16/24/32-bit rows and 16/32-bit bitfields. It validates
+  dimensions, pixel offsets, colour-space declarations and masks before allocating an image.
+  Embedded colour profiles are validated for bounds and left uninterpreted. V5 alpha is
+  interpreted as straight alpha. Cairo premultiplication can round low-alpha channels;
+  the emitted V5 data uses straight alpha. Source applications that provide premultiplied
+  V5 pixels without a separate convention still need native-client validation.
 - A Linux reader that asks only for plain `text/plain` gets nothing from Windows.
 - A client that never answers now blocks the ordered request queue for up to 14 s per request instead of 4 s
   (accepted trade-off). The async write has no cancellable yet; PNG → DIB conversion still runs on the main
