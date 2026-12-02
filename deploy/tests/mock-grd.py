@@ -6,7 +6,7 @@
 # can be Type=dbus like the live one), listens on the RDP port and answers the X.224 Connection Request
 # with an RDP_NEG_RSP (SSL) followed by a TLS handshake (test certificate GPUPV_MOCK_CERT/KEY).
 # Behaviour (role custom only) from the file GPUPV_MOCK_BEHAVIOUR (re-read at every start; lines
-# '<behaviour>' or '<GPUPV_MODE>:<behaviour>'):
+# '<behaviour>', '<GPUPV_MODE>:<behaviour>' or '<GPUPV_MODE>/<scheme>:<behaviour>'):
 #   healthy        normal
 #   exit           exits 1 immediately (before the bus name)
 #   crash3         healthy for 3 s, then exits 1
@@ -32,7 +32,9 @@ if role == "custom":
         # lines "<behaviour>" or "<GPUPV_MODE>:<behaviour>"; a mode-specific line wins
         for line in open(os.environ["GPUPV_MOCK_BEHAVIOUR"]).read().split():
             m, _, b = line.rpartition(":")
-            if m == os.environ.get("GPUPV_MODE"):
+            configured_mode = os.environ.get("GPUPV_MODE")
+            scheme = os.environ.get("GRD_AVC_HW_REF_SCHEME", "2")
+            if m in (configured_mode, f"{configured_mode}/{scheme}"):
                 behaviour = b; break
             if not m:
                 behaviour = b

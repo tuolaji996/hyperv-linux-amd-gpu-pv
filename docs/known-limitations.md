@@ -66,9 +66,10 @@ around instead of fixing. Read this before relying on it.
 - **mstsc and the macOS Windows App were not visually validated.** Three real Windows-client sessions at
   2560 × 1440 used the hardware AVC444v2 path without encoder failures (protocol-level evidence only). The
   long-term-reference structure (scheme 2) is standard H.264, but Microsoft decoders were not tested with it.
-  `gpupv-ctl avc444` always uses scheme 2 in this release (the other schemes are engineering options; a
-  selectable scheme is planned for V1.1, see [ROADMAP](../ROADMAP.md)); the supported fallback is
-  `gpupv-ctl avc420`.
+  `gpupv-ctl avc444` defaults to scheme 2. The scheme-0 option uses a single
+  reference chain and can cost more bandwidth. See
+  [the scheme guide](troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
+  Use `gpupv-ctl avc420` for a client that cannot use AVC444v2.
 - **Not validated:** 4K, multi-monitor, HiDPI scaling, several GPU VMs at once, multi-user use.
 - Benchmarks are from one workload on one machine (see [benchmarks](benchmarks.md#validity-and-caveats)).
 - The longest soak is 31 minutes; it is not evidence of unlimited uptime.

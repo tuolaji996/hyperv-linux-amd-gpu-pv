@@ -258,6 +258,8 @@ Mesa 26.0.x 在这条路径中存在 eventfd 泄漏，也可能偶尔在 GPU fen
 
 完整命令参考和退出码见 [installation.md](docs/installation.md) 与 [rollback.md](docs/rollback.md)。
 
+解码器兼容性测试可用 `gpupv-ctl avc444 --ref-scheme 0` 选择单参考链。详见[参考方案说明](docs/troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions)。
+
 ## 已知限制
 
 - 目前只有 RX 6900 XT 参考配置完成过端到端验证。

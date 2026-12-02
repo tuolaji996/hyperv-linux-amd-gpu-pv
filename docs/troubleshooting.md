@@ -212,6 +212,18 @@ Reconnect the client after each. If `gpupv-ctl` is gone: [Rollback, last resort]
 Then look at `gpupv-ctl logs -n 100` for the helper messages below. Also check that you are not
 logged in on the VM console as the same user: that ends the headless session.
 
+## AVC444v2 client shows stale or smeared regions
+
+Record the client version and try `gpupv-ctl avc444 --ref-scheme 0` on the
+isolated test target. Scheme 0 uses a single prediction chain. Scheme 2, the
+default, keeps a separate long-term auxiliary reference. Check the running
+scheme and codec with `gpupv-ctl status`. Use `gpupv-ctl avc444` for scheme 2.
+
+In the published 10 Hz text-counter experiment, the stream used 5.61 Mbit/s
+with scheme 0 and 0.14 Mbit/s with scheme 2. The settled text and one-pixel
+chroma measurements in that run were the same. Results depend on content and
+client capabilities. See the [reference-scheme experiments](../benchmarks/engineering/ltr-reference-schemes/T4.md).
+
 ## gpupv-ctl status shows "x264 software FALLBACK"
 
 The configured mode is a hardware mode, but the current RDP session is being encoded with x264.
