@@ -243,7 +243,9 @@ Mesa 26.0.x has an eventfd leak in this path and can rarely hang on a GPU fence.
 
 The clipboard series is independent of the encoder series. It addresses Unicode text, image transfer, PNG and alpha handling, HTML or rich text, timeouts, blocking writes, and a double-free issue in GNOME Remote Desktop 50.2.
 
-The scripted-client matrix passed 62 of 68 cases with the patches, compared with 35 of 56 for the stock build. The remaining failures also occur with stock. Native `mstsc` and macOS Windows App validation is still outstanding. Details are in [clipboard.md](docs/clipboard.md).
+The updated series also offers CF_DIBV5 and synthesizes PNG on the Linux side for DIB-only client copies.
+
+The original scripted-client matrix passed 62 of 68 cases with the patches, compared with 35 of 56 for the stock build. The remaining failures also occur with stock. Native `mstsc` and macOS Windows App validation is still outstanding. Details are in [clipboard.md](docs/clipboard.md).
 
 ## Useful commands
 

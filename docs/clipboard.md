@@ -72,8 +72,9 @@ and a scripted CLIPRDR client that emulates the format sets mstsc sends. The pro
 | Clipboard series only | **62 pass / 6 fail** |
 | Encoder + clipboard (deployed build) | **62 pass / 6 fail**, identical case by case |
 
-- The **6 remaining failures are known limitations that also fail on stock**: no `image/png` is synthesised
-  from DIB-only Windows copies (5 cases), and a Linux reader that asks only for `text/plain` gets nothing (1).
+- The historical combined build had five DIB-to-PNG failures and one failure for the plain `text/plain`
+  MIME type. The extended matrix with patch 0011 passed 78 cases. Plain `text/plain` remains the single
+  failure. See the [current scripted results](../benchmarks/validation/clipboard-dib/README.md).
 - **200-operation stability**: 100 alternating copy/paste pairs; file descriptors constant (84), RSS growth
   about 2–4 MB (+3.8 MB clipboard-only, +1.9 MB combined).
 - **Oversized PNG**: a 32767² PNG bomb was refused in 21 ms; the daemon stayed alive (RSS +4 MB) and the same

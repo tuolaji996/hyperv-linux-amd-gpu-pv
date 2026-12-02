@@ -243,7 +243,9 @@ Mesa 26.0.x 在这条路径中存在 eventfd 泄漏，也可能偶尔在 GPU fen
 
 剪贴板补丁与编码器补丁相互独立，解决 GNOME Remote Desktop 50.2 中的 Unicode 文本、图片传输、PNG 和透明通道、HTML 或富文本、超时、阻塞写入，以及一次 double-free 问题。
 
-脚本化客户端测试矩阵中，补丁版本通过 68 项中的 62 项，系统原版通过 56 项中的 35 项。剩余失败项在系统原版中也会失败。原生 `mstsc` 和 macOS Windows App 的画面验证仍未完成。详情见 [clipboard.md](docs/clipboard.md)。
+更新后的补丁也支持 CF_DIBV5，并在客户端只提供 DIB 时为 Linux 应用生成 PNG。
+
+在原有的脚本化客户端测试矩阵中，补丁版本通过 68 项中的 62 项，系统原版通过 56 项中的 35 项。剩余失败项在系统原版中也会失败。原生 `mstsc` 和 macOS Windows App 的画面验证仍未完成。详情见 [clipboard.md](docs/clipboard.md)。
 
 ## 常用命令
 
