@@ -113,8 +113,7 @@ without root into directories you choose. Details: [`scripts/README.md`](../scri
 
 **a) Build dependencies (root, apt).** This is the documented path, but it was **not verified on the
 reference machine**: the reference build used a private sysroot of extracted `-dev` packages
-(`scripts/build-grd.sh --sysroot`, described in `scripts/README.md`; no script creates that sysroot
-yet). apt may also **upgrade parts of the running desktop stack** (PipeWire on the reference machine),
+(now created by [`scripts/make-sysroot.sh`](../scripts/README.md#build-grdsh)). apt may also **upgrade parts of the running desktop stack** (PipeWire on the reference machine),
 which can drop a live session: do this before your first RDP use or on a fresh VM, from SSH, and reboot
 afterwards. Simulate first:
 
@@ -125,6 +124,14 @@ sudo apt-get install $deps
 ```
 
 Some packages are in Ubuntu's `universe`/`multiverse` components (for example `libfdk-aac-dev`).
+
+On a guest with the matching runtime libraries and current APT indexes, extract
+the build dependencies into a private directory instead. Pass
+`--sysroot "$HOME/gpupv-sysroot"` to both build commands in step (c).
+
+```bash
+scripts/make-sysroot.sh --out "$HOME/gpupv-sysroot"
+```
 
 **b) Helper configuration.** Copy
 [`encoder/helper/helper-ns.conf.example`](../encoder/helper/helper-ns.conf.example) and set
