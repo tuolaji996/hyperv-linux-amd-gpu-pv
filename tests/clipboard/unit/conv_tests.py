@@ -77,10 +77,15 @@ def c2s(name, text, dst="text/plain"):
         got = out.decode()
     except UnicodeDecodeError:
         got = repr(out)
-    words = text.encode("utf-16-le")
-    escaped = "".join(chr(word) if word < 128 else f"\\u{word:04x}"
-                      for (word,) in struct.iter_unpack("<H", words))
-    legacy_escape = dst == "text/plain" and got == escaped
+    words = [word for (word,) in struct.iter_unpack("<H", text.encode("utf-16-le"))]
+    # The legacy text/plain route escapes non-ASCII UTF-16 units. Some WinPR
+    # builds also escape backslashes. GRD's UTF-8 route must preserve both.
+    legacy_outputs = {
+        "".join(f"\\u{word:04x}" if word >= 128 or (escape_slash and word == 92) else chr(word)
+                for word in words)
+        for escape_slash in (False, True)
+    }
+    legacy_escape = dst == "text/plain" and got in legacy_outputs
     report(f"text c2s[{dst}] {name}", got == text, "" if got == text else f"got {got!r}", legacy_escape)
 
 
