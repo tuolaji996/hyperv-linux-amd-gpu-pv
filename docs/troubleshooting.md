@@ -219,6 +219,11 @@ isolated test target. Scheme 0 uses a single prediction chain. Scheme 2, the
 default, keeps a separate long-term auxiliary reference. Check the running
 scheme and codec with `gpupv-ctl status`. Use `gpupv-ctl avc444` for scheme 2.
 
+The [isolated FreeRDP comparison](../benchmarks/validation/reference-schemes.md)
+measured 3.493 Mbit/s for scheme 0 and 3.383 Mbit/s for scheme 2 on the same
+1080p workload. At 1440p the one-pixel pattern measured 37.2/38.2 dB Cb/Cr with
+scheme 0 and 38.5/39.0 dB with scheme 2. Native-client compatibility is pending.
+
 In the published 10 Hz text-counter experiment, the stream used 5.61 Mbit/s
 with scheme 0 and 0.14 Mbit/s with scheme 2. The settled text and one-pixel
 chroma measurements in that run were the same. Results depend on content and
