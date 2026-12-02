@@ -38,6 +38,10 @@
     "source": "benchmarks/engineering/fault-injection/REPORT.md F1 and F2 measure up to 10.74 s to return to hardware. Allow 2.26 s for workload and scheduling variance.",
     "max_seconds": 13
   },
+  "sigstop_psnr_db": {
+    "source": "benchmarks/final/runs/K_hw444_stop/psnr.txt, gradient Y/Cb/Cr at 4 seconds after motion minus 3 dB and rounded down. Other regions use the no-fault floors.",
+    "gradients": [31, 37, 36]
+  },
   "recycle": {
     "source": "benchmarks/engineering/fault-injection/REPORT.md F7a records 327 open fds per 300 pictures, measured over successive helpers. Allow 375 including the helper's fixed baseline.",
     "maximum_fds_per_1000_pictures": 1250
