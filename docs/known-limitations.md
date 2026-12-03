@@ -20,9 +20,10 @@ around instead of fixing. Read this before relying on it.
   PowerShell scripts in `host/` has been run on a real Windows host yet** (CI parses and lints them; the
   reference VM was configured with Mirage's host script). The manual steps in [installation](installation.md)
   are the validated reference.
-- **Building against Ubuntu's `-dev` packages (apt) was not verified on the reference machine**, which built
-  against a private sysroot of extracted packages. Installing the build dependencies with apt may upgrade parts
-  of the running desktop stack (PipeWire on the reference machine); see [installation](installation.md#8-build-the-daemon-and-the-helper-user-level).
+- **APT dependency installation can affect a running desktop.** The apt build
+  route passed in a clean Ubuntu 26.04 container. The reference VM builds with
+  a private sysroot. Installing development packages through apt can upgrade
+  the guest's PipeWire or desktop libraries. See [installation](installation.md#8-build-the-daemon-and-the-helper-user-level).
 - **GPU desktop rendering is installed but not active** on the reference machine until its next reboot.
   The GPU-rendered desktop was tested in isolated sessions only (including with hardware encoding).
 
@@ -67,11 +68,15 @@ around instead of fixing. Read this before relying on it.
   2560 × 1440 used the hardware AVC444v2 path without encoder failures (protocol-level evidence only). The
   long-term-reference structure (scheme 2) is standard H.264, but Microsoft decoders were not tested with it.
   See [the native results matrix](../benchmarks/validation/native-clients.md).
-  `gpupv-ctl avc444` always uses scheme 2 in this release (the other schemes are engineering options; a
-  selectable scheme is planned for V1.1, see [ROADMAP](../ROADMAP.md)); the supported fallback is
-  `gpupv-ctl avc420`.
+  `gpupv-ctl avc444` defaults to scheme 2. The scheme-0 option uses a single
+  reference chain and can cost more bandwidth. See
+  [the scheme guide](troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
+  Use `gpupv-ctl avc420` for a client that cannot use AVC444v2.
 - **Not validated:** 4K, multi-monitor, HiDPI scaling, several GPU VMs at once, multi-user use.
 - Benchmarks are from one workload on one machine (see [benchmarks](benchmarks.md#validity-and-caveats)).
+- The [regression suite](../tests/README.md) uses FreeRDP. The full tier needs local
+  standalone encoder fixtures and reports historical evidence that needs the old
+  builds or operator-led replay.
 - The longest soak is 31 minutes; it is not evidence of unlimited uptime.
 
 ## Deployment

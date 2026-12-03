@@ -94,8 +94,9 @@ and a scripted CLIPRDR client that emulates the format sets mstsc sends. The pro
 - **Not yet validated with native clients.** Every client-side result comes from the scripted client.
   Behaviour of real mstsc and the macOS Windows App with `PNG`, synthesised `CF_DIB`, large Linux → Windows
   DIBs and the 50 ms coalescing delay still needs to be checked.
-- **Mutter limits remain:** Mutter's 15 s transfer cleanup, and its clipboard manager keeps only the first
-  4 MB of text after the source app closes.
+- **Mutter limits remain.** An unanswered writer request expires at 15 s. The clipboard manager keeps one
+  preferred representation after the source app closes, bounded to 4 MB for text. The
+  [isolated Mutter probe](../tests/clipboard/mutter/README.md) covers expiry, failed writes and persistence.
 - **DIB-only Windows copies** (PrintScreen, some apps) are offered to Linux as `image/bmp` only; no
   `image/png` is synthesised (upstream issue #313). **`CF_DIBV5`** is not converted.
 - A Linux reader that asks only for plain `text/plain` gets nothing from Windows.

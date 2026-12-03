@@ -6,7 +6,7 @@
 # can be Type=dbus like the live one), listens on the RDP port and answers the X.224 Connection Request
 # with an RDP_NEG_RSP (SSL) followed by a TLS handshake (test certificate GPUPV_MOCK_CERT/KEY).
 # Behaviour (role custom only) from the file GPUPV_MOCK_BEHAVIOUR (re-read at every start; lines
-# '<behaviour>' or '<GPUPV_MODE>:<behaviour>'):
+# '<behaviour>', '<GPUPV_MODE>:<behaviour>' or '<GPUPV_MODE>/<scheme>:<behaviour>'):
 #   healthy        normal
 #   exit           exits 1 immediately (before the bus name)
 #   crash3         healthy for 3 s, then exits 1
@@ -32,7 +32,9 @@ if role == "custom":
         # lines "<behaviour>" or "<GPUPV_MODE>:<behaviour>"; a mode-specific line wins
         for line in open(os.environ["GPUPV_MOCK_BEHAVIOUR"]).read().split():
             m, _, b = line.rpartition(":")
-            if m == os.environ.get("GPUPV_MODE"):
+            configured_mode = os.environ.get("GPUPV_MODE")
+            scheme = os.environ.get("GRD_AVC_HW_REF_SCHEME", "2")
+            if m in (configured_mode, f"{configured_mode}/{scheme}"):
                 behaviour = b; break
             if not m:
                 behaviour = b
@@ -94,11 +96,13 @@ def handle(conn):
         except OSError: pass
 
 def listen():
-    s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    loopback = os.environ.get("GPUPV_MOCK_LOOPBACK") == "1"
+    s = socket.socket(socket.AF_INET if loopback else socket.AF_INET6, socket.SOCK_STREAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-    s.bind(("::", port)); s.listen(5)
-    log("RDP server started")
+    if not loopback:
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    s.bind(("127.0.0.1" if loopback else "::", port)); s.listen(5)
+    log(f"RDP server started on port {s.getsockname()[1]}")
     while True:
         c, _ = s.accept()
         threading.Thread(target=handle, args=(c,), daemon=True).start()

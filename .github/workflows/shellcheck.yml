@@ -42,10 +42,10 @@ jobs:
 
   harness:
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck test/benchmark harness (severity warning, non-blocking)
+        continue-on-error: true
         run: |
           set -eu
           list_sh() {

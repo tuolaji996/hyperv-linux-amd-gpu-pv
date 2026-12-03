@@ -1,0 +1,81 @@
+name: Ubuntu 26.04 build routes
+
+on:
+  push:
+    paths: ['scripts/**', 'encoder/helper/**', 'patches/**', '.github/workflows/build-routes.yml']
+  pull_request:
+    paths: ['scripts/**', 'encoder/helper/**', 'patches/**', '.github/workflows/build-routes.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build with ${{ matrix.route }}
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # sysroot-mixed: some -dev packages already on the host (libglib2.0-dev, with an
+        # include subdirectory), the rest from the sysroot.
+        route: [sysroot, sysroot-mixed, apt]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare container
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential binutils python3
+          useradd --create-home builder
+      - uses: actions/checkout@v4
+      - name: Install dependencies for this route
+        env:
+          BUILD_ROUTE: ${{ matrix.route }}
+        run: |
+          set -euo pipefail
+          mapfile -t deps < <(printf '%s\n' $(scripts/build-grd.sh --print-deps) $(scripts/build-helper.sh --print-deps) | sort -u)
+          if [[ $BUILD_ROUTE == apt ]]; then
+            apt-get install -y --no-install-recommends "${deps[@]}"
+          else
+            plan=$(apt-get -s --no-install-recommends install "${deps[@]}")
+            mapfile -t runtime < <(awk '$1 == "Inst" && $2 !~ /-(dev|dev-bin|multidev)(:[^ ]+)?$/ {print $2}' <<< "$plan")
+            apt-get install -y --no-install-recommends "${runtime[@]}"
+            if [[ $BUILD_ROUTE == sysroot-mixed ]]; then
+              apt-get install -y --no-install-recommends libglib2.0-dev
+            else
+              for package in "${deps[@]}"; do
+                if [[ $package == *-dev ]] && dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null | grep -qx installed; then
+                  printf 'Project development package unexpectedly installed: %s\n' "$package"
+                  exit 1
+                fi
+              done
+            fi
+          fi
+      - name: Build as an unprivileged user and verify runtime dependencies
+        env:
+          BUILD_ROUTE: ${{ matrix.route }}
+        run: |
+          set -euo pipefail
+          runuser -u builder -- bash -s -- "$PWD" "$BUILD_ROUTE" <<'BUILD'
+          set -euo pipefail
+          repo=$1 route=$2
+          cd /home/builder
+          options=()
+          if [[ $route == sysroot* ]]; then
+            "$repo/scripts/make-sysroot.sh" --out "$PWD/sysroot"
+            options+=(--sysroot "$PWD/sysroot")
+          fi
+          "$repo/scripts/build-grd.sh" --prefix "$PWD/grd" --work "$PWD/source" "${options[@]}"
+          "$repo/scripts/build-helper.sh" --out "$PWD/helper" "${options[@]}"
+          if [[ $route == sysroot* ]]; then mv sysroot sysroot-offline; fi
+          for binary in grd/libexec/gnome-remote-desktop-daemon helper/grd-vaenc-next; do
+            env -u LD_LIBRARY_PATH ldd "$binary" | tee libraries.txt
+            if grep -Eq 'not found|/sysroot' libraries.txt; then exit 1; fi
+          done
+          grd/libexec/gnome-remote-desktop-daemon --version
+          BUILD
