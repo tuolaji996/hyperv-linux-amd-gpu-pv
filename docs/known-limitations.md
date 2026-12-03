@@ -72,7 +72,8 @@ around instead of fixing. Read this before relying on it.
 - FreeRDP 4K ran in hardware AVC420 and software AVC444v2. At 4K, the default hardware AVC444v2
   helper failed its warm-up and the session switched to x264. The requested 150% and 200%
   desktop scales need further verification. See the [display results](../benchmarks/validation/display/README.md).
-- Native-client multi-monitor behavior, several GPU VMs at once, and multi-user use still need validation.
+- Only FreeRDP was used for 4K, multi-monitor and scaling: native clients (mstsc, Windows App) at 4K, with
+  several monitors and with HiDPI scaling, several GPU VMs at once, and multi-user use still need validation.
 - Benchmarks are from one workload on one machine (see [benchmarks](benchmarks.md#validity-and-caveats)).
 - The longest soak is 31 minutes; it is not evidence of unlimited uptime.
 

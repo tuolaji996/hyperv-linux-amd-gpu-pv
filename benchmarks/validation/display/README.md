@@ -8,7 +8,10 @@ the captures. The per-run numeric records are in [runs/](runs/).
 Each record includes negotiated codec, active encoder pictures, encode
 latency by encoder, sampled helper RSS and descriptors, and per-region
 PSNR. Delivered motion FPS is the number of decoded frames during the
-six-second interval divided by six.
+six-second interval divided by six. **Checks** counts the runs in which every
+region's settled Y, Cb and Cr PSNR is at or above the floor for that mode in
+[`tests/thresholds.json`](../../../tests/thresholds.json) (`settled_psnr_db`);
+the AVC444v2 column also counts whether hardware pictures were encoded.
 
 | Requested 3840×2160 mode | Negotiated codec and observed encoder | Checks | Motion FPS | Median encode ms | Helper peak RSS / descriptors |
 |---|---|---:|---:|---:|---|
@@ -30,8 +33,9 @@ The driver condition and RDP pacing fix are tracked in [#30](https://github.com/
 
 The test client accepted `/scale-desktop:150` and `/scale-desktop:200`.
 Hardware AVC444v2 stayed active and GRD reported the original 1920×1080
-surface for both connections. The gradient chroma floor failed at both
-requested scales. The run did not independently establish the effective
+surface for both connections. Against the same floors, the gradient chroma failed at both requested
+scales (150 %: Cb 35.6 < 36, Cr 35.9 < 37; 200 %: Cr 36.6 < 37), and at
+150 % the 1-px pattern luma also missed (35.3 < 36). The run did not independently establish the effective
 guest UI scale or pixel-exact rendering, which still needs client-side
 validation. See the per-run numeric records for the other regions.
 
