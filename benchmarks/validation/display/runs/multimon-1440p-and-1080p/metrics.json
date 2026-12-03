@@ -1,0 +1,9 @@
+{
+  "monitors": [[0, 0, 2560, 1440], [2560, 0, 1920, 1080]],
+  "negotiated_codec": "AVC444v2",
+  "hardware_helper_count": 2,
+  "helper_picture_sizes": [[2560, 1440], [1920, 1088]],
+  "session_hardware_pictures": [252, 253],
+  "session_helper_failures": [0, 0],
+  "client_alive_at_end": true
+}

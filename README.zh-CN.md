@@ -262,6 +262,8 @@ Mesa 26.0.x 在这条路径中存在 eventfd 泄漏，也可能偶尔在 GPU fen
 
 解码器兼容性测试可用 `gpupv-ctl avc444 --ref-scheme 0` 选择单参考链。详见[参考方案说明](docs/troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions)。
 
+原生 RDP 客户端的画面与剪贴板测试步骤见[验证指南](docs/validation/native-clients.md)。
+
 ## 回归测试
 
 运行 `tests/run.sh ci` 可执行无需 GPU 的检查。GPU 测试会在隔离的 RDP 会话中检查
@@ -269,6 +271,8 @@ Mesa 26.0.x 在这条路径中存在 eventfd 泄漏，也可能偶尔在 GPU fen
 运行方式见[测试指南](tests/README.md)。
 
 ## 已知限制
+
+参考机上的 FreeRDP 测试验证了 4K 硬件 AVC420 和双显示器硬件 AVC444v2。4K AVC444v2 辅助进程启动失败后会回退到 x264。参见[显示测试结果](benchmarks/validation/display/README.md)。
 
 - 目前只有 RX 6900 XT 参考配置完成过端到端验证。
 - 主机脚本和引导式安装程序仍是实验性的候选发布版。

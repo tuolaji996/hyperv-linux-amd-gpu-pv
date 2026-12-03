@@ -18,11 +18,11 @@ Priorities may change with compatibility reports.
 ## V1.1 (planned)
 
 Validation
-- mstsc and macOS Windows App visual validation of AVC444v2 (scheme 2) and AVC420.
-- Native-client clipboard tests (mstsc, Windows App) for PNG, CF_DIB, HTML, large transfers.
+- Use the [native client procedure](docs/validation/native-clients.md) to validate AVC444v2 (scheme 2) and AVC420 on mstsc and Windows App for macOS.
+- Record the [native clipboard matrix](docs/validation/native-clipboard.md) for PNG, CF_DIB, HTML and large transfers.
 - More AMD GPUs and driver versions; community compatibility reports.
-- 4K, multi-monitor and HiDPI.
-- End-to-end latency measurement.
+- Native-client validation of 4K, multiple monitors and HiDPI. Track the reference 4K AVC444v2 helper failure in [#30](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/30).
+- Collect [input-to-photon latency measurements](docs/validation/input-to-photon.md) on native clients.
 - GPU-rendered desktop benchmark after the reference machine's reboot.
 - The [regression runner](tests/README.md) provides CI, GPU and full tiers. Track
   reference-VM acceptance and the remaining historical benchmark replays in
