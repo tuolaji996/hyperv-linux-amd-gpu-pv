@@ -160,5 +160,7 @@ for line in sys.stdin:
     if len(dpb) > max(MAXREFS, 1): err(i, f'{len(dpb)} reference frames > max_num_ref_frames')
     if len({f['surf'] for f in dpb}) != len(dpb): err(i, 'surface reused while still referenced')
     prev_fn = fn
+if len(sys.argv) > 2 and stats['pics'] != int(sys.argv[2]):
+    err(stats['pics'], f'expected {sys.argv[2]} pictures')
 print('errors', errs, stats)
 sys.exit(1 if errs else 0)

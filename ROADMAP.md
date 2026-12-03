@@ -24,12 +24,13 @@ Validation
 - 4K, multi-monitor and HiDPI.
 - End-to-end latency measurement.
 - GPU-rendered desktop benchmark after the reference machine's reboot.
-- Better test infrastructure and regression automation.
+- The [regression runner](tests/README.md) provides CI, GPU and full tiers. Track
+  reference-VM acceptance and the remaining historical benchmark replays in
+  [issue #8](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/8).
 
 Encoder
-- Selectable AVC444v2 reference scheme in `gpupv-ctl` (this release always uses the validated scheme 2; the
-  other schemes in the helper are engineering options only), e.g. as a fallback for clients that mishandle
-  long-term references.
+- Select scheme 0 or 2 with `gpupv-ctl avc444 --ref-scheme`. Scheme 2 is the
+  default. Track test evidence in [issue #9](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/9).
 - Fewer CPU/GPU copies on the capture → encode path.
 - Adaptive encoding (bitrate/QP) and latency tuning.
 - Kill the helper's whole process group; refactor the encoder into a cleaner class; tune the retry back-off.

@@ -54,7 +54,8 @@ COMMANDS
   status              Configured mode AND the encoder actually in use, service state, uptime, restarts,
                       port, clients, helper pid/RSS/fds, daemon RSS/CPU, 24 h failure/fallback/recycle
                       counts, snapshot, last auto-rollback.
-  avc444              Custom daemon + hardware AVC444v2 helper (reference scheme 2). Recommended.
+  avc444 [--ref-scheme 0|2]
+                      Custom daemon + hardware AVC444v2 helper. Default: scheme 2.
   avc420              Custom daemon + hardware AVC420 helper (no AVC444).
   software            Custom daemon, x264 software encoding, no helper (does not need the GPU).
   rollback            Remove the gpupv drop-in and restart the STOCK daemon (RFX). Needs nothing from

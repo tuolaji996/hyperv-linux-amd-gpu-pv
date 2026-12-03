@@ -1,0 +1,56 @@
+{
+  "settled_psnr_db": {
+    "source": "benchmarks/final/runs/B_pix_*/psnr.txt, minimum of the 4-second Y/Cb/Cr records at 1080p and 1440p, minus 3 dB and rounded down. x264 gradient luma gets a 5.6 dB margin based on the repeated measurements in benchmarks/validation/regression/gradients.md.",
+    "sw": {
+      "whole screen": [38, 34, 35],
+      "coloured text swatches": [37, 31, 32],
+      "gradients": [35, 37, 36],
+      "1-px chroma patterns": [39, 34, 35],
+      "terminal text": [38, 32, 33],
+      "code (syntax colours)": [38, 35, 34]
+    },
+    "hw420": {
+      "whole screen": [31, 19, 18],
+      "coloured text swatches": [29, 19, 20],
+      "gradients": [30, 27, 27],
+      "1-px chroma patterns": [20, 8, 6],
+      "terminal text": [36, 25, 26],
+      "code (syntax colours)": [37, 29, 29]
+    },
+    "hw444": {
+      "whole screen": [38, 34, 34],
+      "coloured text swatches": [36, 31, 31],
+      "gradients": [34, 36, 37],
+      "1-px chroma patterns": [36, 35, 35],
+      "terminal text": [38, 32, 33],
+      "code (syntax colours)": [38, 34, 34]
+    },
+    "rfx": {
+      "whole screen": [40, 41, 41],
+      "coloured text swatches": [38, 38, 38],
+      "gradients": [46, 47, 47],
+      "1-px chroma patterns": [44, 43, 42],
+      "terminal text": [39, 40, 40],
+      "code (syntax colours)": [38, 40, 40]
+    }
+  },
+  "recovery": {
+    "source": "benchmarks/engineering/fault-injection/REPORT.md F1 and F2 measure up to 10.74 s to return to hardware. Allow 2.26 s for workload and scheduling variance.",
+    "max_seconds": 13
+  },
+  "recovery_psnr_db": {
+    "source": "benchmarks/final/runs/K_hw444_stop/psnr.txt, gradient Y/Cb/Cr at 4 seconds after motion minus 3 dB and rounded down. Apply to both fault cases based on the 22-second replays in benchmarks/validation/regression/gradients.md. Other regions use the no-fault floors.",
+    "gradients": [31, 37, 36]
+  },
+  "recycle": {
+    "source": "benchmarks/engineering/fault-injection/REPORT.md F7a records 327 open fds per 300 pictures, measured over successive helpers. Allow 375 including the helper's fixed baseline.",
+    "maximum_fds_per_1000_pictures": 1250
+  },
+  "soak": {
+    "source": "benchmarks/final/runs/C_soak/soak10s.tsv daemon 73 fds and 253-259 MiB, helper 134-137 MiB. Add 16 fd and 32 MiB headroom to observed peaks. The helper peaked at 36,586 fds; the hard ceiling adds 25 percent, rounded up. Per-picture growth is additionally gated by the recycle check.",
+    "max_daemon_fds": 89,
+    "max_helper_fds": 45733,
+    "max_daemon_rss_mib": 291,
+    "max_helper_rss_mib": 169
+  }
+}

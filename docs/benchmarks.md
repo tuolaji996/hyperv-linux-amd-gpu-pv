@@ -148,6 +148,19 @@ both CPU- and GPU-rendered desktops; it is not a full benchmark of the GPU-rende
 | HW AVC444v2 | 1080p | 41.2/37.7/37.9 | 39.5/35.1/35.4 | 41.9/41.4/39.6 |
 | HW AVC444v2 | 1440p | 42.9/39.0/39.3 | 39.2/34.6/34.9 | 39.9/38.5/38.8 |
 
+## Selectable AVC444v2 reference schemes
+
+The isolated FreeRDP comparison used a 50-second 1080p workload and separate
+settled pixel captures. Chroma below is the whole-screen 1080p Cb/Cr PSNR.
+
+| Scheme | Delivered fps | Socket Mbit/s | Chroma Cb/Cr | SIGKILL / SIGSTOP recovery |
+|---|---:|---:|---:|---:|
+| 0 | 44.22 | 3.493 | 37.6 / 37.8 dB | 10.485 / 10.922 s |
+| 2 | 41.94 | 3.383 | 37.7 / 37.9 dB | 10.447 / 10.927 s |
+
+See the [validation record](../benchmarks/validation/reference-schemes.md) for
+1440p pixel results, recycling, the slice-header check and test conditions.
+
 ## Earlier engineering experiments: AVC444v2 reference schemes (separately labelled)
 
 These results come from the development rounds that selected the reference structure. They used earlier

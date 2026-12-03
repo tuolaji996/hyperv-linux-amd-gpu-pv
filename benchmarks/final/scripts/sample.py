@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """sample.py <out dir> <seconds> <shell pid> <daemon pid> <chrome pgid> <app pid> <client pgid> [interval]
 Samples every <interval> s (default 1) for <seconds>: cputime (utime+stime ticks) per role, RSS / fds / threads of
-daemon, bwrap and helper (grd-vaenc-next), server TCP socket counters of port 3391 (ss -ti: bytes_sent =
+daemon, bwrap and helper (grd-vaenc-next), server TCP socket counters of the test port (ss -ti: bytes_sent =
 server->client bytes on the wire payload, TCP level). Writes <out>/samples.ndjson and <out>/window.json.
 Roles: shell, daemon, bwrap, helper, other_desc (other daemon descendants), chrome (process group), app,
 client (process group). Run with seconds=0 to sample until the daemon exits (soak)."""
@@ -11,6 +11,7 @@ import json, os, re, subprocess, sys, time
 O = sys.argv[1]; DUR = float(sys.argv[2]); SP, GP, HP, AP, CP = map(int, sys.argv[3:8])
 IV = float(sys.argv[8]) if len(sys.argv) > 8 else 1.0
 LIVE = int(os.environ.get('LIVE_PID', '0') or 0)
+PORT = int(os.environ.get('GPUPV_TEST_PORT', '3391'))
 HZ = os.sysconf('SC_CLK_TCK')
 
 def stat(pid):
@@ -34,7 +35,7 @@ def nfds(pid):
 
 def sockbytes():
     try:
-        out = subprocess.run(['ss', '-Htin', 'state', 'established', '( sport = :3391 )'], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(['ss', '-Htin', 'state', 'established', f'( sport = :{PORT} )'], capture_output=True, text=True, timeout=5).stdout
     except Exception: return -1, -1, 0
     s = [int(x) for x in re.findall(r'bytes_sent:(\d+)', out)]; r = [int(x) for x in re.findall(r'bytes_received:(\d+)', out)]
     n = len(re.findall(r'bytes_sent', out))
