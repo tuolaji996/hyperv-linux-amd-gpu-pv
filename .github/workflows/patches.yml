@@ -1,13 +1,13 @@
 # Checks that both patch series still apply to the pinned upstream gnome-remote-desktop
 # tag with `git am` and produce exactly the tree recorded in patches/*/BASE.
-# This does not build or run gnome-remote-desktop and does not test any GPU path.
+# The DIB unit test builds only the patched converter. This does not run GRD or use the GPU.
 name: patch series
 
 on:
   push:
-    paths: ['patches/**', '.github/workflows/patches.yml']
+    paths: ['patches/**', 'tests/clipboard/unit/**', 'tests/clipboard/harness/payloads.py', '.github/workflows/patches.yml']
   pull_request:
-    paths: ['patches/**', '.github/workflows/patches.yml']
+    paths: ['patches/**', 'tests/clipboard/unit/**', 'tests/clipboard/harness/payloads.py', '.github/workflows/patches.yml']
   workflow_dispatch:
 
 permissions:
@@ -46,3 +46,33 @@ jobs:
           }
           apply gnome-remote-desktop
           apply clipboard
+      - name: Install clipboard test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libcairo2-dev libglib2.0-dev python3-pil clang
+      - name: Test and fuzz the patched DIB converter
+        run: |
+          set -euo pipefail
+          source_dir=$RUNNER_TEMP/grd/src
+          work=$(mktemp -d "$RUNNER_TEMP/dib.XXXXXX")
+          read -r -a flags <<< "$(pkg-config --cflags --libs glib-2.0 cairo)"
+          cc -shared -fPIC -Wall -Wextra -Werror "$source_dir/grd-clipboard-dib.c" \
+            "${flags[@]}" -o "$work/convert.so"
+          /usr/bin/python3 tests/clipboard/unit/dib-tests.py "$work/convert.so"
+          clang -O1 -g -fsanitize=fuzzer,address,undefined -I"$source_dir" \
+            "$source_dir/grd-clipboard-dib.c" tests/clipboard/unit/fuzz-dib.c \
+            "${flags[@]}" -o "$work/fuzz-dib"
+          mkdir "$work/corpus"
+          PYTHONPATH=tests/clipboard/harness /usr/bin/python3 - "$work/corpus" <<'PY'
+          from pathlib import Path
+          from sys import argv
+
+          from PIL import Image
+          from payloads import dib_bytes
+
+          corpus = Path(argv[1])
+          image = Image.new("RGBA", (3, 2), (20, 64, 128, 180))
+          (corpus / "rgb24").write_bytes(dib_bytes(image, 24))
+          (corpus / "rgba-v5").write_bytes(dib_bytes(image, v5=True, top_down=True))
+          PY
+          "$work/fuzz-dib" -max_len=4096 -runs=10000 "$work/corpus"

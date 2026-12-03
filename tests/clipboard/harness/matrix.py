@@ -170,7 +170,8 @@ def check_image(label, direction, img, data, lat, check_alpha):
         w, h, rgba, info = P.decode_any(data)
     except Exception as e:
         return row(label, direction, False, lat, "undecodable", repr(e))
-    if "pngonly via CF_DIB" in label and check_alpha:
+    if check_alpha and (" via CF_DIBV5" in label or "pngonly via CF_DIB" in label
+                        or ("dibv5-" in label and " as image/png" in label)):
         ok, why = P.compare_rgba_premul_tolerant(img, w, h, rgba)
     else:
         ok, why = P.compare_rgba(img, w, h, rgba, check_alpha)
@@ -207,6 +208,8 @@ def case_image_c2s(label, img, profile, mimes_to_try, check_alpha):
         spec = [(P.CF_DIB, P.dib_bytes(img, 32, bitfields=True))]
     elif profile == "dib24":
         spec = [(P.CF_DIB, P.dib_bytes(img, 24))]
+    elif profile in ("dibv5-only", "dibv5-top-down"):
+        spec = [(P.CF_DIBV5, P.dib_bytes(img, 32, v5=True, top_down=profile == "dibv5-top-down"))]
     mimes = client_offer(spec, "image/bmp")
     row(f"image {label} {profile}: mime types on Linux", "c2s", "INFO", None, "", str(mimes))
     for mime in mimes_to_try:
@@ -308,6 +311,8 @@ def g_image():
     for prof in ("snip", "prtsc", "dib-bitfields", "dib24"):
         case_image_c2s("small", small, prof, ["image/png", "image/bmp"], False)
     case_image_c2s("transparent", trans, "snip", ["image/png", "image/bmp"], True)
+    for profile in ("dibv5-only", "dibv5-top-down"):
+        case_image_c2s("transparent", trans, profile, ["image/png", "image/bmp"], True)
 
 
 def g_html():

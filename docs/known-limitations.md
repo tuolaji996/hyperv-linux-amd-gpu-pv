@@ -96,5 +96,5 @@ around instead of fixing. Read this before relying on it.
 
 ## Clipboard
 
-See [clipboard limitations](clipboard.md#limitations): native-client validation outstanding; Mutter's 15 s and
-4 MB limits; no `image/png` from DIB-only Windows copies; no `CF_DIBV5` conversion.
+See [clipboard limitations](clipboard.md#limitations) for native-client verification of DIB and DIBV5,
+Mutter's 15 s and 4 MB limits, and supported bitmap formats.

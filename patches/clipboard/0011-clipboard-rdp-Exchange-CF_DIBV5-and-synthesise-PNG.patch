@@ -1,0 +1,641 @@
+From 8a950f59cc4d2cd68d5323913828950b8e949215 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 16:19:14 -0500
+Subject: [PATCH] clipboard-rdp: Exchange CF_DIBV5 and synthesise PNG from DIB
+
+Validate packed DIB headers and masks before decoding. Prefer the native PNG when present. Emit straight alpha in CF_DIBV5 when the Linux source offers PNG. Addresses GNOME Remote Desktop issue #313.
+---
+ src/grd-clipboard-dib.c | 345 ++++++++++++++++++++++++++++++++++++++++
+ src/grd-clipboard-dib.h |  13 ++
+ src/grd-clipboard-rdp.c | 116 ++++++++++----
+ src/meson.build         |   2 +
+ 4 files changed, 448 insertions(+), 28 deletions(-)
+ create mode 100644 src/grd-clipboard-dib.c
+ create mode 100644 src/grd-clipboard-dib.h
+
+diff --git a/src/grd-clipboard-dib.c b/src/grd-clipboard-dib.c
+new file mode 100644
+index 0000000..f30bbe1
+--- /dev/null
++++ b/src/grd-clipboard-dib.c
+@@ -0,0 +1,345 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++
++#include "grd-clipboard-dib.h"
++
++#include <cairo.h>
++#include <string.h>
++
++#define MAX_DIB_PIXELS (64u * 1024u * 1024u)
++#define BI_RGB 0u
++#define BI_BITFIELDS 3u
++#define LCS_SRGB 0x73524742u
++#define LCS_WINDOWS 0x57696e20u
++#define PROFILE_LINKED 0x4c494e4bu
++#define PROFILE_EMBEDDED 0x4d424544u
++
++typedef struct
++{
++  uint32_t mask;
++  unsigned int shift;
++  uint32_t max_value;
++} Channel;
++
++typedef struct
++{
++  uint32_t width;
++  uint32_t height;
++  uint32_t bits;
++  gboolean top_down;
++  size_t offset;
++  size_t stride;
++  Channel channels[4];
++} DibInfo;
++
++static uint32_t
++read_le32 (const uint8_t *data)
++{
++  uint32_t value;
++
++  memcpy (&value, data, sizeof (value));
++  return GUINT32_FROM_LE (value);
++}
++
++static uint16_t
++read_le16 (const uint8_t *data)
++{
++  uint16_t value;
++
++  memcpy (&value, data, sizeof (value));
++  return GUINT16_FROM_LE (value);
++}
++
++static void
++write_le32 (uint8_t  *data,
++            uint32_t  value)
++{
++  value = GUINT32_TO_LE (value);
++  memcpy (data, &value, sizeof (value));
++}
++
++static gboolean
++parse_masks (DibInfo        *info,
++             const uint32_t  masks[4])
++{
++  uint32_t used = 0;
++
++  for (size_t i = 0; i < G_N_ELEMENTS (info->channels); i++)
++    {
++      Channel *channel = &info->channels[i];
++      uint32_t field = masks[i];
++
++      if (field == 0)
++        {
++          if (i == 3)
++            continue;
++          return FALSE;
++        }
++      if ((field & used) || (info->bits == 16 && field > UINT16_MAX))
++        return FALSE;
++      channel->mask = field;
++      used |= field;
++      while (!(field & 1u))
++        {
++          channel->shift++;
++          field >>= 1;
++        }
++      if (field & (field + 1u))
++        return FALSE;
++      channel->max_value = field;
++    }
++  return TRUE;
++}
++
++static gboolean
++parse_dib (const uint8_t *data,
++           uint32_t       size,
++           DibInfo       *info)
++{
++  uint32_t header_size, compression, palette, color_space = 0, image_size;
++  uint32_t height_bits;
++  uint32_t masks[4] = { 0 };
++  uint64_t offset, stride, pixel_bytes, pixel_end;
++  int64_t height;
++
++  if (size < 40)
++    return FALSE;
++  header_size = read_le32 (data);
++  if (header_size != 40 && header_size != 52 && header_size != 56 &&
++      header_size != 108 && header_size != 124)
++    return FALSE;
++  if (header_size > size || read_le16 (data + 12) != 1)
++    return FALSE;
++
++  info->width = read_le32 (data + 4);
++  height_bits = read_le32 (data + 8);
++  height = height_bits <= INT32_MAX ? height_bits : (int64_t) height_bits - (1LL << 32);
++  info->top_down = height < 0;
++  info->height = info->top_down ? -height : height;
++  info->bits = read_le16 (data + 14);
++  if (info->width == 0 || info->width > INT32_MAX || info->height == 0 ||
++      (uint64_t) info->width * info->height > MAX_DIB_PIXELS ||
++      (info->bits != 16 && info->bits != 24 && info->bits != 32))
++    return FALSE;
++
++  compression = read_le32 (data + 16);
++  image_size = read_le32 (data + 20);
++  palette = read_le32 (data + 32);
++  if (palette > 256)
++    return FALSE;
++
++  if (header_size >= 108)
++    {
++      color_space = read_le32 (data + 56);
++      if (color_space != 0 && color_space != LCS_SRGB && color_space != LCS_WINDOWS &&
++          (header_size != 124 || (color_space != PROFILE_LINKED &&
++                                   color_space != PROFILE_EMBEDDED)))
++        return FALSE;
++    }
++  offset = header_size;
++  if (compression == BI_BITFIELDS && (info->bits == 16 || info->bits == 32))
++    {
++      if (size < 52)
++        return FALSE;
++      for (size_t i = 0; i < 3; i++)
++        masks[i] = read_le32 (data + 40 + 4 * i);
++      if (header_size == 40)
++        offset += 12;
++      else if (header_size >= 56)
++        masks[3] = read_le32 (data + 52);
++    }
++  else if (compression == BI_RGB)
++    {
++      if (info->bits == 16)
++        {
++          masks[0] = 0x7c00u;
++          masks[1] = 0x03e0u;
++          masks[2] = 0x001fu;
++        }
++      else
++        {
++          masks[0] = 0x00ff0000u;
++          masks[1] = 0x0000ff00u;
++          masks[2] = 0x000000ffu;
++          if (info->bits == 32 && header_size == 124 &&
++              (color_space == LCS_SRGB || color_space == LCS_WINDOWS))
++            masks[3] = 0xff000000u;
++        }
++    }
++  else
++    {
++      return FALSE;
++    }
++  if (!parse_masks (info, masks))
++    return FALSE;
++
++  offset += (uint64_t) palette * 4;
++  stride = ((uint64_t) info->width * info->bits + 31) / 32 * 4;
++  pixel_bytes = stride * info->height;
++  pixel_end = offset + pixel_bytes;
++  /* biSizeImage may include padding or be over-reported; it must cover the pixels */
++  if (pixel_end > size || (image_size && image_size < pixel_bytes))
++    return FALSE;
++  if (header_size == 124)
++    {
++      uint32_t rendering_intent = read_le32 (data + 108);
++      uint32_t profile_offset = read_le32 (data + 112);
++      uint32_t profile_size = read_le32 (data + 116);
++
++      if (read_le32 (data + 120) != 0 ||
++          (rendering_intent != 0 && rendering_intent != 1 &&
++           rendering_intent != 2 && rendering_intent != 4 && rendering_intent != 8))
++        return FALSE;
++      if (color_space == PROFILE_LINKED || color_space == PROFILE_EMBEDDED)
++        {
++          if (!profile_size || profile_offset < pixel_end ||
++              (uint64_t) profile_offset + profile_size > size)
++            return FALSE;
++        }
++      else if (profile_offset || profile_size)
++        {
++          return FALSE;
++        }
++    }
++  info->offset = offset;
++  info->stride = stride;
++  return TRUE;
++}
++
++static uint32_t
++scale_channel (uint32_t       pixel,
++               const Channel *channel)
++{
++  uint32_t value;
++
++  if (channel->mask == 0)
++    return 255;
++  value = (pixel & channel->mask) >> channel->shift;
++  return ((uint64_t) value * 255 + channel->max_value / 2) / channel->max_value;
++}
++
++static uint32_t
++read_pixel (const DibInfo *info,
++            const uint8_t *src)
++{
++  uint32_t pixel = read_le16 (src);
++
++  if (info->bits >= 24)
++    pixel |= (uint32_t) src[2] << 16;
++  if (info->bits == 32)
++    pixel |= (uint32_t) src[3] << 24;
++  return pixel;
++}
++
++/*
++ * Many Windows producers (GDI, screenshots) leave the fourth byte of 32-bit
++ * pixels at 0 even where it is declared as alpha. Like Windows itself, treat
++ * an image whose alpha is 0 everywhere as opaque instead of fully transparent.
++ */
++static gboolean
++has_any_alpha (const uint8_t *data,
++               const DibInfo *info)
++{
++  if (info->channels[3].mask == 0)
++    return FALSE;
++  for (uint32_t y = 0; y < info->height; y++)
++    {
++      const uint8_t *src = data + info->offset + (size_t) y * info->stride;
++
++      for (uint32_t x = 0; x < info->width; x++, src += info->bits / 8)
++        {
++          if (read_pixel (info, src) & info->channels[3].mask)
++            return TRUE;
++        }
++    }
++  return FALSE;
++}
++
++static cairo_status_t
++write_png (void                *user_data,
++           const unsigned char *data,
++           unsigned int         length)
++{
++  GByteArray *output = user_data;
++
++  if (length > UINT32_MAX - output->len)
++    return CAIRO_STATUS_WRITE_ERROR;
++  g_byte_array_append (output, data, length);
++  return CAIRO_STATUS_SUCCESS;
++}
++
++uint8_t *
++grd_clipboard_dib_to_png (const uint8_t *data,
++                          uint32_t       size,
++                          uint32_t      *output_size)
++{
++  DibInfo info = { 0 };
++  cairo_surface_t *surface;
++  cairo_status_t status;
++  g_autoptr (GByteArray) output = NULL;
++  uint8_t *pixels;
++  int output_stride;
++
++  *output_size = 0;
++  if (!parse_dib (data, size, &info))
++    return NULL;
++  if (!has_any_alpha (data, &info))
++    info.channels[3].mask = 0;
++  surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
++                                         info.width, info.height);
++  if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS)
++    {
++      cairo_surface_destroy (surface);
++      return NULL;
++    }
++  pixels = cairo_image_surface_get_data (surface);
++  output_stride = cairo_image_surface_get_stride (surface);
++  for (uint32_t y = 0; y < info.height; y++)
++    {
++      uint32_t row = info.top_down ? y : info.height - y - 1;
++      const uint8_t *src = data + info.offset + (size_t) row * info.stride;
++      uint32_t *dst = (uint32_t *) (pixels + (size_t) y * output_stride);
++
++      for (uint32_t x = 0; x < info.width; x++, src += info.bits / 8)
++        {
++          uint32_t pixel = read_pixel (&info, src);
++          uint32_t r, g, b, a;
++
++          a = scale_channel (pixel, &info.channels[3]);
++          r = (scale_channel (pixel, &info.channels[0]) * a + 127) / 255;
++          g = (scale_channel (pixel, &info.channels[1]) * a + 127) / 255;
++          b = (scale_channel (pixel, &info.channels[2]) * a + 127) / 255;
++          dst[x] = (a << 24) | (r << 16) | (g << 8) | b;
++        }
++    }
++  cairo_surface_mark_dirty (surface);
++  output = g_byte_array_new ();
++  status = cairo_surface_write_to_png_stream (surface, write_png, output);
++  cairo_surface_destroy (surface);
++  if (status != CAIRO_STATUS_SUCCESS)
++    return NULL;
++  *output_size = output->len;
++  return g_byte_array_free (g_steal_pointer (&output), FALSE);
++}
++
++uint8_t *
++grd_clipboard_dib_to_bmp (const uint8_t *data,
++                          uint32_t       size,
++                          uint32_t      *output_size)
++{
++  DibInfo info = { 0 };
++  uint8_t *output;
++
++  *output_size = 0;
++  if (size > UINT32_MAX - 14 || !parse_dib (data, size, &info))
++    return NULL;
++  output = g_try_malloc0 (14 + size);
++  if (!output)
++    return NULL;
++  output[0] = 'B';
++  output[1] = 'M';
++  write_le32 (output + 2, 14 + size);
++  write_le32 (output + 10, 14 + info.offset);
++  memcpy (output + 14, data, size);
++  *output_size = 14 + size;
++  return output;
++}
+diff --git a/src/grd-clipboard-dib.h b/src/grd-clipboard-dib.h
+new file mode 100644
+index 0000000..3ad7cb1
+--- /dev/null
++++ b/src/grd-clipboard-dib.h
+@@ -0,0 +1,13 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++
++#pragma once
++
++#include <glib.h>
++#include <stdint.h>
++
++uint8_t * grd_clipboard_dib_to_png (const uint8_t *data,
++                                    uint32_t       size,
++                                    uint32_t      *output_size);
++uint8_t * grd_clipboard_dib_to_bmp (const uint8_t *data,
++                                    uint32_t       size,
++                                    uint32_t      *output_size);
+diff --git a/src/grd-clipboard-rdp.c b/src/grd-clipboard-rdp.c
+index 863a76f..2874fc3 100644
+--- a/src/grd-clipboard-rdp.c
++++ b/src/grd-clipboard-rdp.c
+@@ -25,6 +25,7 @@
+ #include <glib/gstdio.h>
+ #include <winpr/clipboard.h>
+ 
++#include "grd-clipboard-dib.h"
+ #include "grd-rdp-fuse-clipboard.h"
+ #include "grd-session-rdp.h"
+ 
+@@ -319,8 +320,8 @@ send_mime_type_list (GrdClipboardRdp *clipboard_rdp,
+   update_clipboard_serial (clipboard_rdp);
+ 
+   n_formats = g_list_length (mime_type_list);
+-  /* Room for "PNG" and a CF_DIB synthesized from image/png */
+-  cliprdr_formats = g_malloc0 ((n_formats + 2) * sizeof (CLIPRDR_FORMAT));
++  /* Room for "PNG", CF_DIBV5 and an optional CF_DIB synthesized from image/png */
++  cliprdr_formats = g_malloc0 ((n_formats + 3) * sizeof (CLIPRDR_FORMAT));
+   for (i = 0, l = mime_type_list; i < n_formats; ++i, l = l->next)
+     {
+       mime_type = GPOINTER_TO_UINT (l->data);
+@@ -397,6 +398,10 @@ send_mime_type_list (GrdClipboardRdp *clipboard_rdp,
+       cliprdr_formats[n_formats].formatName = GRD_CFSTR_WIN_PNG;
+       ++n_formats;
+ 
++      /* Preserve alpha for clients that prefer a Windows bitmap. */
++      cliprdr_formats[n_formats].formatId = CF_DIBV5;
++      ++n_formats;
++
+       if (!g_list_find (mime_type_list, GUINT_TO_POINTER (GRD_MIME_TYPE_IMAGE_BMP)))
+         {
+           cliprdr_formats[n_formats].formatId = CF_DIB;
+@@ -921,12 +926,13 @@ png_size_is_acceptable (const uint8_t *src_data,
+ }
+ 
+ /**
+- * Decodes PNG data and returns it as CF_DIB: a BITMAPINFOHEADER followed by
+- * bottom-up 32 bpp BI_RGB rows (BGRA, not premultiplied).
++ * Decode PNG into CF_DIB or CF_DIBV5 with bottom-up 32-bit BGRA rows.
++ * CF_DIBV5 explicitly declares straight alpha with a fourth bitfield.
+  */
+ static uint8_t *
+ convert_png_to_dib (const uint8_t *src_data,
+                     uint32_t       src_size,
++                    gboolean       use_v5,
+                     uint32_t      *dst_size)
+ {
+   PngReadContext ctx = { .data = src_data, .size = src_size };
+@@ -937,6 +943,7 @@ convert_png_to_dib (const uint8_t *src_data,
+   uint8_t *dst;
+   int width, height, src_stride;
+   uint64_t image_size;
++  uint32_t header_size = use_v5 ? 124 : 40;
+   int x, y;
+ 
+   *dst_size = 0;
+@@ -986,7 +993,7 @@ convert_png_to_dib (const uint8_t *src_data,
+       cairo_surface_destroy (surface);
+       return NULL;
+     }
+-  /* At most 256 MiB, so this and 40 + image_size fit into uint32_t */
++  /* The pixel cap bounds both header_size + image_size and the allocation. */
+   image_size = (uint64_t) width * height * 4;
+   if ((size_t) src_stride < (size_t) width * 4)
+     {
+@@ -994,19 +1001,32 @@ convert_png_to_dib (const uint8_t *src_data,
+       return NULL;
+     }
+ 
+-  dst_data = g_malloc0 (40 + image_size);
++  dst_data = g_try_malloc0 (header_size + image_size);
++  if (!dst_data)
++    {
++      cairo_surface_destroy (surface);
++      return NULL;
++    }
+   dst = dst_data;
+-  /* BITMAPINFOHEADER */
+-  *(uint32_t *) (dst + 0) = GUINT32_TO_LE (40);
++  *(uint32_t *) (dst + 0) = GUINT32_TO_LE (header_size);
+   *(int32_t *) (dst + 4) = GINT32_TO_LE (width);
+   *(int32_t *) (dst + 8) = GINT32_TO_LE (height);
+   *(uint16_t *) (dst + 12) = GUINT16_TO_LE (1);
+   *(uint16_t *) (dst + 14) = GUINT16_TO_LE (32);
+-  *(uint32_t *) (dst + 16) = GUINT32_TO_LE (0); /* BI_RGB */
++  *(uint32_t *) (dst + 16) = GUINT32_TO_LE (use_v5 ? 3 : 0); /* BI_BITFIELDS or BI_RGB */
+   *(uint32_t *) (dst + 20) = GUINT32_TO_LE ((uint32_t) image_size);
+   *(int32_t *) (dst + 24) = GINT32_TO_LE (2835);
+   *(int32_t *) (dst + 28) = GINT32_TO_LE (2835);
+-  dst += 40;
++  if (use_v5)
++    {
++      *(uint32_t *) (dst + 40) = GUINT32_TO_LE (0x00ff0000u);
++      *(uint32_t *) (dst + 44) = GUINT32_TO_LE (0x0000ff00u);
++      *(uint32_t *) (dst + 48) = GUINT32_TO_LE (0x000000ffu);
++      *(uint32_t *) (dst + 52) = GUINT32_TO_LE (0xff000000u);
++      *(uint32_t *) (dst + 56) = GUINT32_TO_LE (0x73524742u); /* LCS_sRGB */
++      *(uint32_t *) (dst + 108) = GUINT32_TO_LE (4); /* LCS_GM_IMAGES */
++    }
++  dst += header_size;
+ 
+   for (y = height - 1; y >= 0; --y)
+     {
+@@ -1035,7 +1055,7 @@ convert_png_to_dib (const uint8_t *src_data,
+     }
+ 
+   cairo_surface_destroy (surface);
+-  *dst_size = 40 + (uint32_t) image_size;
++  *dst_size = header_size + (uint32_t) image_size;
+ 
+   return dst_data;
+ }
+@@ -1169,7 +1189,8 @@ grd_clipboard_rdp_submit_requested_server_content (GrdClipboard *clipboard,
+     {
+       if (request_context->png_to_dib)
+         {
+-          dst_data = convert_png_to_dib (src_data, src_size, &dst_size);
++          dst_data = convert_png_to_dib (src_data, src_size,
++                                         dst_format_id == CF_DIBV5, &dst_size);
+           if (!dst_data)
+             {
+               g_warning ("[RDP.CLIPRDR] Converting clipboard content for "
+@@ -1434,6 +1455,8 @@ cliprdr_client_format_list (CliprdrServerContext      *cliprdr_context,
+   GList *mime_type_tables = NULL;
+   GrdMimeType mime_type;
+   gboolean already_has_text_format = FALSE;
++  uint32_t dib_format = 0;
++  uint32_t dib_v5_format = 0;
+   uint32_t i;
+ 
+   found_mime_types = g_hash_table_new (NULL, NULL);
+@@ -1563,8 +1586,12 @@ cliprdr_client_format_list (CliprdrServerContext      *cliprdr_context,
+                 }
+               break;
+             case CF_DIB:
++              dib_format = CF_DIB;
+               mime_type = GRD_MIME_TYPE_IMAGE_BMP;
+               break;
++            case CF_DIBV5:
++              dib_v5_format = CF_DIBV5;
++              break;
+             case CF_TIFF:
+               mime_type = GRD_MIME_TYPE_IMAGE_TIFF;
+               break;
+@@ -1593,6 +1620,25 @@ cliprdr_client_format_list (CliprdrServerContext      *cliprdr_context,
+         }
+     }
+ 
++  if (dib_v5_format && !dib_format)
++    {
++      mime_type_table = g_new0 (GrdMimeTypeTable, 1);
++      mime_type_table->mime_type = GRD_MIME_TYPE_IMAGE_BMP;
++      mime_type_table->rdp.format_id = dib_v5_format;
++      mime_type_tables = g_list_append (mime_type_tables, mime_type_table);
++    }
++
++  /* A native PNG always wins. When the client offers both DIB formats,
++   * choose V5 for PNG synthesis because it can declare an alpha channel. */
++  if ((dib_format || dib_v5_format) &&
++      !g_hash_table_contains (found_mime_types,
++                              GUINT_TO_POINTER (GRD_MIME_TYPE_IMAGE_PNG)))
++    {
++      mime_type_table = g_new0 (GrdMimeTypeTable, 1);
++      mime_type_table->mime_type = GRD_MIME_TYPE_IMAGE_PNG;
++      mime_type_table->rdp.format_id = dib_v5_format ?: dib_format;
++      mime_type_tables = g_list_append (mime_type_tables, mime_type_table);
++    }
+   g_hash_table_destroy (found_mime_types);
+ 
+   if (clipboard_rdp->server_format_list_update_id)
+@@ -2033,6 +2079,7 @@ cliprdr_client_format_data_request (CliprdrServerContext              *cliprdr_c
+     case GRD_CF_JPEG:
+       mime_type = GRD_MIME_TYPE_IMAGE_JPEG;
+       break;
++    case CF_DIBV5:
+     case GRD_CF_PNG:
+     case GRD_CF_WIN_PNG:
+       mime_type = GRD_MIME_TYPE_IMAGE_PNG;
+@@ -2078,6 +2125,7 @@ cliprdr_client_format_data_request (CliprdrServerContext              *cliprdr_c
+       request_context->dst_format_id = dst_format_id;
+       request_context->needs_null_terminator = needs_null_terminator;
+       request_context->needs_conversion = needs_conversion;
++      request_context->png_to_dib = dst_format_id == CF_DIBV5;
+ 
+       g_assert (!clipboard_rdp->format_data_request_context);
+       clipboard_rdp->format_data_request_context = request_context;
+@@ -2422,23 +2470,35 @@ prepare_client_content_for_server (GrdClipboardRdp   *clipboard_rdp,
+   uint8_t *dst_data = NULL;
+   uint32_t dst_size = 0;
+ 
+-  switch (mime_type)
++  if (mime_type == GRD_MIME_TYPE_IMAGE_PNG &&
++      (src_format_id == CF_DIBV5 || src_format_id == CF_DIB))
+     {
+-    case GRD_MIME_TYPE_TEXT_PLAIN_UTF8:
+-    case GRD_MIME_TYPE_TEXT_UTF8_STRING:
+-    case GRD_MIME_TYPE_TEXT_HTML:
+-    case GRD_MIME_TYPE_IMAGE_BMP:
+-    case GRD_MIME_TYPE_TEXT_URILIST:
+-    case GRD_MIME_TYPE_XS_GNOME_COPIED_FILES:
+-      dst_data = convert_client_content_for_server (clipboard_rdp,
+-                                                    *src_data, src_size,
+-                                                    mime_type, src_format_id,
+-                                                    &dst_size, has_clip_data_id,
+-                                                    clip_data_id);
+-      break;
+-    default:
+-      dst_data = g_steal_pointer (src_data);
+-      dst_size = src_size;
++      dst_data = grd_clipboard_dib_to_png (*src_data, src_size, &dst_size);
++    }
++  else if (mime_type == GRD_MIME_TYPE_IMAGE_BMP && src_format_id == CF_DIBV5)
++    {
++      dst_data = grd_clipboard_dib_to_bmp (*src_data, src_size, &dst_size);
++    }
++  else
++    {
++      switch (mime_type)
++        {
++        case GRD_MIME_TYPE_TEXT_PLAIN_UTF8:
++        case GRD_MIME_TYPE_TEXT_UTF8_STRING:
++        case GRD_MIME_TYPE_TEXT_HTML:
++        case GRD_MIME_TYPE_IMAGE_BMP:
++        case GRD_MIME_TYPE_TEXT_URILIST:
++        case GRD_MIME_TYPE_XS_GNOME_COPIED_FILES:
++          dst_data = convert_client_content_for_server (clipboard_rdp,
++                                                         *src_data, src_size,
++                                                         mime_type, src_format_id,
++                                                         &dst_size, has_clip_data_id,
++                                                         clip_data_id);
++          break;
++        default:
++          dst_data = g_steal_pointer (src_data);
++          dst_size = src_size;
++        }
+     }
+ 
+   if (!dst_data)
+diff --git a/src/meson.build b/src/meson.build
+index d02b8bb..c551ed0 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -92,6 +92,8 @@ if have_rdp
+     'grd-avc-sw-utils.h',
+     'grd-bitstream.c',
+     'grd-bitstream.h',
++    'grd-clipboard-dib.c',
++    'grd-clipboard-dib.h',
+     'grd-clipboard-rdp.c',
+     'grd-clipboard-rdp.h',
+     'grd-damage-detector-sw.c',
+-- 
+2.53.0
+
