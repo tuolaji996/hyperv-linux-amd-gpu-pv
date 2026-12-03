@@ -113,6 +113,47 @@ Key points:
 - **Stream-level selection.** `gpupv-ctl avc444` enables AVC444v2 (hardware), `avc420` hardware AVC420
   only, `software` x264 only, `rollback` the stock daemon. The client still negotiates what it supports.
 
+### Copy budget at 2560×1440
+
+This table follows the software view path for CPU-accessible PipeWire MemFd
+frames. Byte counts are image payloads before stride padding. They describe
+a full update and omit time spent comparing frames for damage.
+
+| Stage | Source and destination | Payload at 1440p | Executor | Scope |
+|---|---|---:|---|---|
+| Capture | Mutter render target to PipeWire BGRX MemFd | 14,745,600 bytes | Mutter | Whole frame |
+| Wrap capture | Mapped PipeWire MemFd to daemon local-buffer view | 0 copied bytes | GRD | Shared mapping |
+| Colour conversion | BGRX to the main NV12 picture and, in AVC444v2, the auxiliary NV12 picture in the sealed memfd | 5,529,600 bytes written per view | GRD | Damage regions |
+| Hand off a picture | Daemon NV12 memfd to the read-only helper mapping | 0 copied bytes | GRD and helper | Shared mapping |
+| VA upload | Helper NV12 mapping to the mapped VA image | 5,529,600 bytes per submitted picture | Helper | Full picture |
+| Driver staging | Mapped image staging data to the encoder input surface during unmap | Driver-specific | Mesa | Measure on the target driver |
+| Upload synchronisation | 16×16 surface readback to a VA image | 384 bytes of NV12 payload, excluding driver padding and synchronisation | Helper and Mesa | Readback region |
+| Coded payload | VA coded segments to helper output buffer, then the helper socket to GRD | Encoded picture size | Helper, socket and GRD | Submitted picture |
+
+The CPU capture wrapper, damage conversion and VA upload live in
+`grd-local-buffer-wrapper-rdp.c`, `grd-encode-session-x264.c` and
+[`vaenc-core.c`](../encoder/helper/vaenc-core.c). The current helper uses
+`vaDeriveImage` and mapped writes. The NV12 conversion already targets
+persistent shared pictures. A damage-limited VA upload requires the
+destination surface to retain every unchanged pixel for the selected view.
+Check that contract and preserve the synchronisation readback before testing
+an upload change.
+
+### Profiling procedure
+
+Measure the isolated 1440p AVC444v2 target. Repeat scrolling text and video
+three times each with the same renderer, settings, client and workload
+duration. Profile the daemon and each helper with user-level `perf record`,
+and record encode times and delivered FPS alongside the call graphs. A
+recycled helper changes PID, so identify the sampled generation in the
+capture. Compare the CPU share for conversion, upload, synchronisation and
+encode before choosing a copy to remove.
+
+The reference guest's user-level `perf stat -e task-clock -- true` probe was
+denied with `perf_event_paranoid=4`. The table is derived from source. Stage
+timing and any performance claim need a guest with working user-level
+profiling.
+
 ### The helper protocol (version 3)
 
 - `argv`: width, height, fps, QP, render node, pictures per frame (1 or 2), reference scheme.
