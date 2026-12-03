@@ -135,6 +135,10 @@ ExecStartPost=$SELF port-check $PORT $PORT_WAIT
 RestartSec=$RESTART_SEC
 RestartMode=direct
 TimeoutStartSec=$START_TIMEOUT_UNIT
+# KillMode=mixed: a stop sends SIGTERM only to the daemon, which then ends its encoder helper itself;
+# whatever is left afterwards gets SIGKILL. With the default (control-group) the helper received SIGTERM
+# at the same time and the daemon counted the lost helper as a failure.
+KillMode=mixed
 EOF
 }
 write_atomic() {  # write_atomic <path>  (content on stdin)

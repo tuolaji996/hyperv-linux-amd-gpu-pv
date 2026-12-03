@@ -56,7 +56,9 @@ around instead of fixing. Read this before relying on it.
   software encoding; after 5 failures without a healthy helper the session stays on x264 until reconnect.
 - A helper that is merely slow (> 0.5 s for one picture, e.g. under heavy host GPU load) is treated as hung.
 - Surfaces larger than 4096 × 4096 are encoded with x264.
-- Session statistics count a helper connection lost during a service stop as a failure.
+- Session statistics could count a helper connection lost during a service stop as a failure. The drop-in
+  now sets `KillMode=mixed` to prevent it; this applies after the next `gpupv-ctl <mode>` and is not yet
+  verified on a live stop (see [encoder robustness](../benchmarks/validation/encoder-robustness/README.md)).
 - The helper isolation (separate process, bubblewrap, sealed read-only memfd) is for **resilience**, not a
   security boundary: the helper sees the whole file system and runs as the same user.
 - Constant QP 22; no adaptive bitrate or latency tuning yet.

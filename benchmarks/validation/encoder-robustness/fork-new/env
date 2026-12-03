@@ -1,0 +1,4 @@
+MOTION=30
+GRD_ENV=
+HELPER=<repo>/tests/fault/h_sleep_fork.sh
+RES=1920x1080

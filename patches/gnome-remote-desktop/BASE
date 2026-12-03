@@ -4,12 +4,13 @@ tag-object: 0d0e44166533941a37ddb1044e695c0112224e83
 commit: 60423c896a54e3eacb65bd93167e91c1ce5e648c   ("build: Bump version to 50.2")
 tree: 41ef444c22caaf4aafdfad8f6a76ed3632d99102
 
-series: 16 patches (series file), applied with `git am` in order.
+series: 17 patches (series file), applied with `git am` in order.
   0001        x264 software AVC encode session, backport of upstream MR !433 (author preserved)
   0002-0016   out-of-process hardware AVC420/AVC444v2 helper client, recovery, recycling, validation
+  0017        kill the helper's whole process group (new session per helper)
 
-result tree after 0016: 094579dd225f7db88b129c1abf165ad5e5897332
-  (the tree of the deployed build; `git am` creates new commit ids, the
+result tree after 0017: d728215975053c7e57df38ae2669aa990d44907b
+  (after 0016: 094579dd225f7db88b129c1abf165ad5e5897332, the tree of the v1.0.0-rc.1 deployed build; `git am` creates new commit ids, the
    `From <sha>` lines in the patch files are the original development commits)
 
 The clipboard series in ../clipboard/ applies on top of this result.

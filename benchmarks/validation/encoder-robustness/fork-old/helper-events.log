@@ -1,0 +1,3 @@
+WARNING **: 04:00:59.527: [RDP] Hardware AVC helper (pid 320777) failed during initialization after 0 pictures (initialization timed out), failure 1/5. Next helper in 10 s
+WARNING **: 04:01:14.546: [RDP] Hardware AVC helper (pid 321345) failed during initialization after 0 pictures (initialization timed out), failure 2/5. Next helper in 20 s
+** Message: 04:01:37.922: [RDP] AVC encode session closed (AVC444v2, reference scheme 2): 0 hardware pictures (0 aux, 0 kB), 1973 x264 pictures, 2 helper starts, 0 recycles, 2 init failures, 0 timeouts, 0 other failures, max 0 open fds in a helper, hardware latency median 0.00 ms, p99 0.00 ms

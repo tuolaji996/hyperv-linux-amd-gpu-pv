@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Encoder patch 0017: the hardware helper runs in its own process group, which is killed as a whole, so a
+  wrapper or helper that forks leaves nothing behind (fault F6a2).
+- `gpupv-ctl` drop-in: `KillMode=mixed`, so a service stop no longer races the helper and is not counted as a
+  helper failure. Takes effect after the next `gpupv-ctl <mode>`.
 - Add AVC444v2 scheme 0 selection, with scheme 2 as the default.
 - Added GPU-free, GPU and full regression entry points and an isolated work-tree
   builder. GPU checks use thresholds recorded alongside their benchmark sources.

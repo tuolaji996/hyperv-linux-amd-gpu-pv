@@ -29,8 +29,8 @@ set -euo pipefail
 UPSTREAM=https://gitlab.gnome.org/GNOME/gnome-remote-desktop.git
 TAG=50.2
 TAG_COMMIT=60423c896a54e3eacb65bd93167e91c1ce5e648c
-TREE_ENCODER=094579dd225f7db88b129c1abf165ad5e5897332     # tree after patches/gnome-remote-desktop
-TREE_CLIPBOARD=21ebba904767ee335729be4e8782594be1b5de6a   # tree after patches/clipboard on top
+TREE_ENCODER=d728215975053c7e57df38ae2669aa990d44907b     # tree after patches/gnome-remote-desktop
+TREE_CLIPBOARD=1f8695b56e2e5e92320f76a6ea80b51d9492b0f7   # tree after patches/clipboard on top
 # Build dependencies of the reference build (Ubuntu 26.04 package names)
 # (build-essential, binutils and python3 are also used by deploy/install.sh: readelf/strings, meson-info.json)
 DEPS="build-essential binutils python3 git meson ninja-build pkg-config gcc glslc spirv-tools libcairo2-dev libdrm-dev libepoxy-dev libglib2.0-dev

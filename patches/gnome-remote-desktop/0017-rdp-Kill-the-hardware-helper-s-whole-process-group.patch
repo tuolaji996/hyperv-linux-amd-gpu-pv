@@ -1,0 +1,105 @@
+From 2abc8334bfded9ed20f1aaef07cdab067711af4f Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 04:00:14 -0500
+Subject: [PATCH] rdp: Kill the hardware helper's whole process group
+
+The helper (or its wrapper) now starts in a new session and process
+group, and grd_avc_hw_helper_terminate () sends SIGKILL to that group
+before killing the direct child. Previously only the direct child was
+killed: a wrapper or helper that forked (fault injection F6a2,
+h_sleep_fork.sh) left its child running after a watchdog timeout,
+a recycle or a session end.
+
+The only code run between fork and exec is setsid (), which is
+async-signal-safe.
+---
+ src/grd-avc-hw-helper.c | 30 ++++++++++++++++++++++++++++--
+ 1 file changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/src/grd-avc-hw-helper.c b/src/grd-avc-hw-helper.c
+index 071f32c..27c26ba 100644
+--- a/src/grd-avc-hw-helper.c
++++ b/src/grd-avc-hw-helper.c
+@@ -25,6 +25,8 @@
+ #include <fcntl.h>
+ #include <gio/gio.h>
+ #include <poll.h>
++#include <signal.h>
++#include <stdlib.h>
+ #include <sys/socket.h>
+ #include <unistd.h>
+ 
+@@ -91,6 +93,7 @@ struct _GrdAvcHwHelper
+ {
+   GSubprocess *subprocess;
+   char *id;
++  pid_t pgid;
+   int sock;
+ 
+   uint32_t n_pictures_per_frame;
+@@ -138,12 +141,25 @@ grd_avc_hw_ref_scheme_has_per_view_refs (GrdAvcHwRefScheme ref_scheme)
+          ref_scheme == GRD_AVC_HW_REF_SCHEME_AUX_LONG_TERM;
+ }
+ 
++/*
++ * Runs in the child between fork () and exec (): only async-signal-safe calls.
++ * The helper (or its wrapper) becomes the leader of a new session and process
++ * group, so grd_avc_hw_helper_terminate () can kill everything the wrapper or
++ * the helper started, not only the direct child.
++ */
++static void
++helper_child_setup (gpointer user_data)
++{
++  setsid ();
++}
++
+ /*
+  * The helper is started with GSubprocessLauncher: GLib maps the socket and the
+  * shared memory to fds 3 and 4 and closes every other fd of g-r-d in the
+  * child. Because it closes descriptors, GLib takes its fork () path (strace:
+- * clone, then close_range in the child), but no code of g-r-d runs between
+- * fork and exec. GSubprocess also reaps the process asynchronously.
++ * clone, then close_range in the child); the only g-r-d code between fork and
++ * exec is helper_child_setup (). GSubprocess also reaps the process
++ * asynchronously.
+  */
+ GrdAvcHwHelper *
+ grd_avc_hw_helper_spawn (const char         *helper_path,
+@@ -217,6 +233,8 @@ grd_avc_hw_helper_spawn (const char         *helper_path,
+   /* The launcher owns (and closes) both fds from here on */
+   g_subprocess_launcher_take_fd (launcher, sv[1], HELPER_SOCK_FD);
+   g_subprocess_launcher_take_fd (launcher, helper_shm_fd, HELPER_SHM_FD);
++  g_subprocess_launcher_set_child_setup (launcher, helper_child_setup,
++                                         NULL, NULL);
+ 
+   subprocess = g_subprocess_launcher_spawnv (launcher, argv, error);
+   /* Closes the child's ends of the socket and the shared memory in g-r-d */
+@@ -230,6 +248,7 @@ grd_avc_hw_helper_spawn (const char         *helper_path,
+   helper = g_new0 (GrdAvcHwHelper, 1);
+   helper->subprocess = g_steal_pointer (&subprocess);
+   helper->id = g_strdup (g_subprocess_get_identifier (helper->subprocess));
++  helper->pgid = helper->id ? (pid_t) strtol (helper->id, NULL, 10) : 0;
+   helper->sock = sv[0];
+   helper->n_pictures_per_frame = n_pictures_per_frame;
+   helper->ref_scheme = ref_scheme;
+@@ -633,10 +652,17 @@ grd_avc_hw_helper_get_ref_scheme (GrdAvcHwHelper *helper)
+  * stuck in an uninterruptible GPU ioctl exits later. GSubprocess keeps a
+  * child watch (on GLib's worker thread) until the process has exited and
+  * reaps it then; nothing here waits for it.
++ *
++ * The whole process group is killed first, so processes forked by the wrapper
++ * or the helper do not survive it. The group id cannot belong to an unrelated
++ * process while the leader is unreaped or any member is alive; the kernel
++ * keeps the number allocated. ESRCH (group already gone) is fine.
+  */
+ void
+ grd_avc_hw_helper_terminate (GrdAvcHwHelper *helper)
+ {
++  if (helper->pgid > 1)
++    kill (-helper->pgid, SIGKILL);
+   g_subprocess_force_exit (helper->subprocess);
+   if (helper->sock >= 0)
+     close (helper->sock);
+-- 
+2.53.0
+
