@@ -96,6 +96,12 @@ package of Ubuntu 26.04, which this release targets; the recycling therefore sta
 fence-wait race fix (commit `42f636bee954`, [MR !43005](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/43005)) is in Mesa 26.1.8 and later; its effect on the
 rare hang has not been tested.
 
+A private-build comparison encoded 10,000 standalone AVC420 pictures on the same VM
+with 26.0.8, 26.1.8, and pinned Mesa main. The Ubuntu package added about one FD
+per picture. Neither private build showed net descriptor growth in the sample.
+The 26.1.8 run showed RSS growth, and repeated long-run fence testing is pending.
+See the [measurements and method](../benchmarks/validation/mesa/README.md).
+
 **The mitigation.** The helper reports its open-fd count and fd limit in every response, and raises its soft
 fd limit towards the hard limit at start. The daemon replaces it:
 

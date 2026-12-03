@@ -49,7 +49,7 @@ Clipboard
 
 Upstream
 - Eventfd leak: already fixed upstream in Mesa 26.1.0 ([MR !40756](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/40756)); backport to 26.04's Mesa 26.0.8
-  requested in [Launchpad bug #2178352](https://bugs.launchpad.net/ubuntu/+source/mesa/+bug/2178352), and drop or relax recycling once a fixed Mesa is in use.
+  requested in [Launchpad bug #2178352](https://bugs.launchpad.net/ubuntu/+source/mesa/+bug/2178352) (New). In the [10,000-picture comparison](benchmarks/validation/mesa/README.md), private 26.1.8 and main showed no descriptor growth; 26.1.8's helper RSS still grew by about 18 MiB over the run. Repeated long runs are pending before relaxing recycling.
 - Fence hang: retest on Mesa 26.1.8 or later (contains [MR !43005](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/43005)); report upstream with a backtrace
   only if it still occurs.
 - Propose the clipboard fixes to GNOME Remote Desktop / FreeRDP after native-client validation.
