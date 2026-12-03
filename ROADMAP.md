@@ -33,8 +33,8 @@ Encoder
   default. Track test evidence in [issue #9](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/9).
 - Fewer CPU/GPU copies on the capture → encode path.
 - Adaptive encoding (bitrate/QP) and latency tuning.
-- Kill the helper's whole process group; refactor the encoder into a cleaner class; tune the retry back-off.
-- Distinguish shutdown from failures in session statistics.
+- Helper process-group kill and `KillMode=mixed` for clean stops: done ([record](benchmarks/validation/encoder-robustness/README.md));
+  the `KillMode=mixed` stop still needs one check on a live service stop.
 
 Deployment
 - Run the experimental guided installers (`setup.sh`, `host/Install-GpuPv.ps1`) end to end on a fresh VM and
