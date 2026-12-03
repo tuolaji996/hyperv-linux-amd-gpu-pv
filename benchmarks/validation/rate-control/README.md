@@ -8,6 +8,10 @@ support. FFmpeg's H.264 VA-API encoder used synthetic 1920×1080
 a 120-picture GOP. Each file contained 180 packets and decoded with
 `ffmpeg -v error -xerror` without decode errors.
 
+The table summarises those runs; their raw `ffprobe` and `vainfo` output was
+not committed, so the numbers can only be checked by repeating the commands
+under [Reproduce](#reproduce).
+
 | Selection | FFmpeg arguments after common options | Whole-stream Mbit/s | Largest access unit |
 |---|---|---:|---:|
 | CQP | `-rc_mode CQP -qp 22` | 22.83 | 65,415 B |
@@ -20,8 +24,11 @@ The sample is three seconds of one synthetic source at each setting. It
 establishes that all four modes can produce a decodable stream on the
 reference driver. The 15,000-byte frame-size request still produced a
 30,176-byte access unit, including among non-key frames. Treat the request
-as advisory until longer tests establish its behavior. QVBR's observed
-rate also exceeded the requested maximum on this source.
+as advisory until longer tests establish its behavior. No mode met its
+rate target on this source: CBR produced 5.18 Mbit/s for a 4 Mbit/s target
+(about 30 % over), VBR 5.13 Mbit/s for a 4 Mbit/s average, and QVBR 15.66
+Mbit/s against a 6 Mbit/s maximum. Three seconds is short for rate control to
+settle, so these are first observations, not a characterisation.
 
 ## Reproduce
 
