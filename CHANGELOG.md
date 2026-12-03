@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 - Add AVC444v2 scheme 0 selection, with scheme 2 as the default.
+- Added GPU-free, GPU and full regression entry points and an isolated work-tree
+  builder. GPU checks use thresholds recorded alongside their benchmark sources.
+- Hardened test-mode port and path checks, including explicit probe arguments and
+  symlinks to production GRD credential paths.
 
 ## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 

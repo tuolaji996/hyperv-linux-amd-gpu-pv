@@ -72,6 +72,9 @@ around instead of fixing. Read this before relying on it.
   Use `gpupv-ctl avc420` for a client that cannot use AVC444v2.
 - **Not validated:** 4K, multi-monitor, HiDPI scaling, several GPU VMs at once, multi-user use.
 - Benchmarks are from one workload on one machine (see [benchmarks](benchmarks.md#validity-and-caveats)).
+- The [regression suite](../tests/README.md) uses FreeRDP. The full tier needs local
+  standalone encoder fixtures and reports historical evidence that needs the old
+  builds or operator-led replay.
 - The longest soak is 31 minutes; it is not evidence of unlimited uptime.
 
 ## Deployment

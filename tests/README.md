@@ -1,36 +1,107 @@
 # tests/ — RDP-level test harnesses
 
-These are the harnesses that produced the pixel-correctness, fault-injection, recovery and clipboard results.
-They are research-grade scripts written for one reference machine; they are published so the results can
-be traced and re-run, not as a turnkey test suite. The deployment kit's own tests are in `deploy/tests/`, the
-helper's standalone encoder tests in `encoder/helper/tools` and `encoder/helper/tests`.
+Run the regression suite from the repository root.
 
-## Safety: they never touch production
+| Tier | Command | What it runs | Expected time |
+|---|---|---|---|
+| CI | `tests/run.sh ci` | GPU-free rollback and production-refusal checks, clipboard conversions, encoder reference model and the RDP/TLS probe against mock daemons | Seconds after dependencies are installed |
+| GPU | `tests/run.sh gpu` | Software AVC444v2, hardware AVC420 and hardware AVC444v2 at 1080p and 1440p, SIGSTOP and SIGKILL recovery, helper recycling and a 10-minute workload followed by idle | Under 30 minutes on the reference VM |
+| Full | `tests/run.sh full` | CI and GPU tiers, the long reference model, release throughput and RFX comparisons, the 31-minute soak and standalone latency and stability runs | Several hours on the reference VM |
 
-- Every harness starts its **own** gnome-remote-desktop instance in a private headless GNOME Shell on a test
-  port (3391; `fastinfra` instances 3401/3402; clipboard rig 3392) and connects a FreeRDP client to it.
-  Nothing talks to `gnome-remote-desktop-headless.service` or port 3389; `systemctl --user` is used only for
-  read-only `is-active` logging and `systemd-run --user` transient units (`svc/svc-run.sh`).
-- Every harness that starts a daemon or client sources `lib/test-env.sh`, which refuses to run (exit 97)
-  unless `GPUPV_WORK`, `RDP_TEST_PASSWORD_FILE` and `GRD_TEST_DATA_DIR` are set, refuses port 3389
-  (`GPUPV_TEST_PORT`), refuses a `GRD_TEST_DATA_DIR` equal to your real `$XDG_DATA_HOME`, and refuses a
-  password file inside the real grd data directory. `fastinfra/fpix_fast.sh` additionally refuses
-  `PORT=3389/3392` (original guard).
-- The clipboard rig's `setup-instance.sh` refuses to run unless the GSettings backend is `keyfile` and
-  `XDG_DATA_HOME` is not the real data dir (it writes test credentials with `grdctl`).
-- Fault injection signals only processes the harness started (descendants of the test daemon PID).
+Each named check prints a status and elapsed time. Any failure makes the tier exit
+nonzero. A check that reports a missing optional prerequisite exits with a skipped
+status. To accept that specific skip, pass `--allow-skip CHECK`. For example, the
+original engineering driver-hang stress program and historical prototype builds were
+never published, and the live-client and production-rollback captures need an
+operator. The full tier reports those collectively as `historical-evidence`. Set
+`GPUPV_HELPER_FIXTURES` to a local directory with the original `pairs_1080.bin` and
+`pairs_1440.bin` input files to run `standalone-hardware`. The published [final](../benchmarks/final/RESULTS.md)
+and [engineering](../benchmarks/engineering/README.md) reports list the source procedures
+for the other historical experiments.
 
-## Required environment
+`thresholds.json` records the origin and margin for each PSNR, recovery, fd and RSS
+bound. The pixel check uses the aligned screenshot four seconds after motion stops.
+The fault check measures the return to hardware encoding from delivery of the signal.
+The recycling check uses completed replacement helpers, which makes descriptor growth
+comparable across drivers with and without the Mesa eventfd fix.
+
+## CI dependencies
+
+Install the packages listed in [the CI workflow](../.github/workflows/tests.yml)
+on a build machine. The clipboard converter covers supported WinPR paths and uses
+generated PNGs to exercise the patched daemon's PNG-to-DIB conversion code. It
+reports known WinPR conversion limitations as `XFAIL` and exits nonzero for other
+failures. The RDP probe runs both mocks on a private D-Bus session and binds to a
+kernel-assigned loopback port.
+
+## Prepare a GPU test work tree
+
+`tests/setup-work-tree.sh` uses the repository's two build scripts to create the
+daemon and helper in a dedicated directory. It leaves service installation to the
+deployment workflow. Use `--sysroot DIR` if you already have the user-level build
+dependencies from [the installation guide](../docs/installation.md#8-build-the-daemon-and-the-helper-user-level).
+Use `--source DIR` to clone a local upstream repository with the pinned tag.
+
+```bash
+export GPUPV_WORK="$HOME/gpupv-test-work"
+tests/setup-work-tree.sh --work "$GPUPV_WORK" --helper-conf /path/to/test-helper-ns.conf
+```
+
+The helper configuration uses the paths to the AMD libraries already available
+in your guest. See [the template](../encoder/helper/helper-ns.conf.example).
+Install or point to an SDL FreeRDP 3 client, Chrome, GNOME Shell, PipeWire and the
+GStreamer PipeWire plugin, plus Python's GI, Pillow and NumPy. The GPU tier uses
+client packages and host-sourced libraries already available on the guest.
+
+Create an isolated test account credential and let the runner generate a throwaway
+TLS certificate in its private settings directory.
+
+```bash
+umask 077
+export GRD_TEST_DATA_DIR="$GPUPV_WORK/test-data"
+export RDP_TEST_PASSWORD_FILE="$GRD_TEST_DATA_DIR/password"
+export RDP_TEST_USER=gputest
+mkdir -p "$GRD_TEST_DATA_DIR" "$GPUPV_WORK/test-config"
+openssl rand -hex 24 > "$RDP_TEST_PASSWORD_FILE"
+env XDG_DATA_HOME="$GRD_TEST_DATA_DIR" XDG_CONFIG_HOME="$GPUPV_WORK/test-config" \
+  GSETTINGS_BACKEND=keyfile grdctl --headless rdp set-credentials \
+  "$RDP_TEST_USER" "$(cat "$RDP_TEST_PASSWORD_FILE")"
+tests/run.sh gpu
+```
+
+The GPU runner keeps logs and measurements under `$GPUPV_WORK/results/regression.*`
+with owner-only access. Sanitise these before sharing, especially any raw daemon
+and client logs.
+
+## Safety and environment
+
+The automated RDP harnesses launch their own headless GNOME Shell and GRD processes,
+check which daemon owns the test socket before connecting, and use a private D-Bus
+session, Wayland runtime directory and keyfile settings. They refuse port 3389 and
+production credential paths, including symlinks into those directories. Fault
+injection targets helpers descended from the test daemon. Deployment tests require
+`GPUPV_REQUIRE_TEST=1` and test-specific targets.
 
 | Variable | Meaning |
 |---|---|
-| `GPUPV_WORK` | work tree with the builds and outputs, in the reference layout: `build/grd-next/` (patched daemon build), `helper-next/` (helper + wrappers + `helper-ns.conf`), `prefix-freerdp/` (FreeRDP 3 with `sdl-freerdp`), `results/`. |
-| `GRD_TEST_DATA_DIR` | `XDG_DATA_HOME` of the test daemon: its `gnome-remote-desktop/` holds the **test** RDP credentials and TLS certificate (create with `grdctl --headless rdp set-credentials/set-tls-cert/set-tls-key` under that `XDG_DATA_HOME`). |
-| `RDP_TEST_PASSWORD_FILE` | file with the test account's password |
-| `RDP_TEST_USER` | test account name (default `gputest`) |
-| `CLIP_TEST_ROOT` | clipboard rig work dir (`prefix-<variant>/`, `run/`, `config/`, `grd-test-data/`, `results/`, `tests/png2dib/` input images); `clipboard/harness/setup-instance.sh` creates the test credentials there |
+| `GPUPV_WORK` | Absolute path to an isolated work tree with a `results/` directory. |
+| `GRD_TEST_DATA_DIR` | Private `XDG_DATA_HOME` used by GRD for test account credentials. |
+| `RDP_TEST_PASSWORD_FILE` | Absolute path to the test password file. |
+| `RDP_TEST_USER` | Test account name, default `gputest`. |
+| `GPUPV_TEST_PORT` | Isolated daemon port, default 3391. Port 3389 is refused. |
+| `GPUPV_GRD_BIN` | Patched daemon, default `$GPUPV_WORK/build/grd-next/src/gnome-remote-desktop-daemon`. |
+| `GPUPV_HELPER_WRAPPER` | Encoder launcher, default `$GPUPV_WORK/helper-next/helper-bwrap.sh`. |
+| `GPUPV_FREERDP_BIN` | SDL FreeRDP executable, default `$GPUPV_WORK/prefix-freerdp/bin/sdl-freerdp`. |
+| `GPUPV_FREERDP_LIB` | Private FreeRDP library directory, default `$GPUPV_WORK/prefix-freerdp/lib`. |
+| `GPUPV_CHROME` | Chrome executable, default `/opt/google/chrome/chrome`. |
+| `GPUPV_HELPER_FIXTURES` | Standalone encoder workload input pairs for the full tier. |
+| `PIPEWIRE_RUNTIME_DIR` | PipeWire socket directory, default the user runtime directory. |
+| `CLIP_TEST_ROOT` | Separate research clipboard rig directory for `clipboard/harness/`. |
 
-Credentials, certificates and the original work trees are not part of the repository.
+The GPU harness still generates shell scripts from path values. Use absolute paths
+containing only letters, digits, slashes, dots, underscores and hyphens. Individual
+research harnesses retain their documented defaults, including the dedicated
+clipboard port 3392 and fast-infrastructure ports 3401/3402.
 
 ## Contents
 

@@ -96,11 +96,13 @@ def handle(conn):
         except OSError: pass
 
 def listen():
-    s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    loopback = os.environ.get("GPUPV_MOCK_LOOPBACK") == "1"
+    s = socket.socket(socket.AF_INET if loopback else socket.AF_INET6, socket.SOCK_STREAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-    s.bind(("::", port)); s.listen(5)
-    log("RDP server started")
+    if not loopback:
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    s.bind(("127.0.0.1" if loopback else "::", port)); s.listen(5)
+    log(f"RDP server started on port {s.getsockname()[1]}")
     while True:
         c, _ = s.accept()
         threading.Thread(target=handle, args=(c,), daemon=True).start()

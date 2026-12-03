@@ -24,7 +24,9 @@ Validation
 - 4K, multi-monitor and HiDPI.
 - End-to-end latency measurement.
 - GPU-rendered desktop benchmark after the reference machine's reboot.
-- Better test infrastructure and regression automation.
+- The [regression runner](tests/README.md) provides CI, GPU and full tiers. Track
+  reference-VM acceptance and the remaining historical benchmark replays in
+  [issue #8](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/8).
 
 Encoder
 - Select scheme 0 or 2 with `gpupv-ctl avc444 --ref-scheme`. Scheme 2 is the
