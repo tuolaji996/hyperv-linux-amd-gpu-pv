@@ -79,9 +79,9 @@ if [ -n "$SYSROOT" ]; then
   export PKG_CONFIG
   export PKG_CONFIG_LIBDIR="$SR/usr/lib/$ML/pkgconfig:$SR/usr/share/pkgconfig:$SR/usr/lib/pkgconfig:/usr/lib/$ML/pkgconfig:/usr/share/pkgconfig"
   unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
-  # make-sysroot.sh leaves package metadata intact. The original reference
-  # sysroot already embedded absolute paths in its pkg-config files.
-  if [ -f "$SR/.gpupv-sysroot" ]; then export PKG_CONFIG_SYSROOT_DIR="$SR"; fi
+  # The sysroot's .pc files carry absolute sysroot paths (make-sysroot.sh rewrites them, as the
+  # reference sysroot did). PKG_CONFIG_SYSROOT_DIR stays unset: it would also rewrite the paths of
+  # -dev packages that are installed on the host and break the build there.
   export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/nonexistent PKG_CONFIG_SYSTEM_LIBRARY_PATH=/nonexistent
   export CPATH="$SR/usr/include:$SR/usr/include/$ML${CPATH:+:$CPATH}"
   export LIBRARY_PATH="$SR/usr/lib/$ML:/usr/lib/$ML${LIBRARY_PATH:+:$LIBRARY_PATH}"

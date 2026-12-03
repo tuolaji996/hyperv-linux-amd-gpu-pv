@@ -18,16 +18,16 @@ HELP
 }
 case ${1:-} in
   -h|--help) usage; exit 0 ;;
-  --out) if [[ $# != 2 ]]; then usage >&2; exit 2; fi ;;
-  *) usage >&2; exit 2 ;;
+  --out) if [[ $# != 2 ]]; then usage >&2; exit 1; fi ;;
+  *) usage >&2; exit 1 ;;
 esac
 
 here=$(realpath "$(dirname "$0")")
 destination=$(realpath -m -- "$2")
-case $destination in *[[:space:]]*) echo 'Sysroot path must not contain whitespace' >&2; exit 2 ;; esac
+case $destination in *[[:space:]]*) echo 'Sysroot path must not contain whitespace' >&2; exit 1 ;; esac
 if [[ -e $destination || -L $destination ]]; then
   printf 'Choose a new sysroot directory. Already exists: %s\n' "$destination" >&2
-  exit 2
+  exit 1
 fi
 parent=$(dirname "$destination")
 mkdir -p "$parent"
@@ -83,6 +83,21 @@ for link in "$libdir"/**/*.so; do
     ln -s "/usr/lib/$triplet/$soname" "$target"
   fi
 done
+# Point the extracted pkg-config files at the final sysroot location. Only these
+# files are rewritten: .pc files of -dev packages already installed on the host
+# keep their /usr paths. (PKG_CONFIG_SYSROOT_DIR would rewrite those as well and
+# break builds on hosts that already have some of the -dev packages.)
+for pcdir in "$scratch/root/usr/lib/$triplet/pkgconfig" "$scratch/root/usr/lib/pkgconfig" "$scratch/root/usr/share/pkgconfig"; do
+  [[ -d $pcdir ]] || continue
+  for pc in "$pcdir"/*.pc; do
+    [[ -f $pc && ! -L $pc ]] || continue
+    GPUPV_SYSROOT=$destination perl -pi -e '
+      BEGIN { $d = $ENV{GPUPV_SYSROOT} }
+      if (/^[A-Za-z0-9_.]+=/) { s{^([A-Za-z0-9_.]+=)/usr(?=/|$)}{$1$d/usr} }
+      elsif (/^(Cflags|Libs)(\.private)?:/) { s{(?<=[\s:])(-[IL])/usr/}{$1$d/usr/}g }
+    ' "$pc"
+  done
+done
 mv -nT -- "$scratch/root" "$destination"
 if [[ -d $scratch/root ]]; then
   echo 'The output directory appeared during extraction' >&2
@@ -92,7 +107,6 @@ printf '# Added %s packages. Pass --sysroot %q to either build script.\n' "${#pa
 # The variables expand when the emitted shell commands are sourced.
 # shellcheck disable=SC2016
 printf 'export PATH=%q:$PATH\n' "$destination/usr/bin"
-printf 'export PKG_CONFIG_SYSROOT_DIR=%q\n' "$destination"
 printf 'export PKG_CONFIG_LIBDIR=%q\n' \
   "$destination/usr/lib/$triplet/pkgconfig:$destination/usr/share/pkgconfig:/usr/lib/$triplet/pkgconfig:/usr/share/pkgconfig"
 # shellcheck disable=SC2016
