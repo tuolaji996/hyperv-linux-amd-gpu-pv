@@ -476,7 +476,7 @@ bandwidth), not a recovery bug.**
   (pid 1783) and keeps running (`runs/F6a2_sleepfork_1/leftover`: "STILL ALIVE pid=377115 comm=sleep",
   "pid=377699"). I killed both.
 - Expected: no process outlives its session.
-- **Fixed** by encoder patch 0017 (process-group kill); rerun with no leftover in
+- **Fixed** by encoder patch 0018 (process-group kill); rerun with no leftover in
   [validation/encoder-robustness](../../validation/encoder-robustness/README.md).
 - The shipped `helper-ns.sh` exec's all the way down (`exec unshare` -> `sh -c '... && exec helper'`), so today
   the only extra process is the short-lived `mount` child. Any future wrapper that does not exec, and any

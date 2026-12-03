@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>RDP input-to-photon test</title>
+<style>
+  body { margin: 0; min-height: 100vh; background: black; color: white; font: 24px sans-serif; }
+  p { margin: 0; padding: 24px; }
+  body[data-light] { background: white; color: black; }
+</style>
+<p>Press Space to change luminance. Trial <output id="trial">0</output></p>
+<script>
+  let trial = 0
+  const counter = document.querySelector('#trial')
+  addEventListener('keydown', event => {
+    if (event.code !== 'Space' || event.repeat) return
+    event.preventDefault()
+    document.body.toggleAttribute('data-light')
+    counter.value = String(++trial)
+  })
+</script>
+</html>

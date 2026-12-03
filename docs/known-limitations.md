@@ -69,11 +69,16 @@ around instead of fixing. Read this before relying on it.
 - **mstsc and the macOS Windows App were not visually validated.** Three real Windows-client sessions at
   2560 × 1440 used the hardware AVC444v2 path without encoder failures (protocol-level evidence only). The
   long-term-reference structure (scheme 2) is standard H.264, but Microsoft decoders were not tested with it.
+  See [the native results matrix](../benchmarks/validation/native-clients.md).
   `gpupv-ctl avc444` defaults to scheme 2. The scheme-0 option uses a single
   reference chain and can cost more bandwidth. See
   [the scheme guide](troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
   Use `gpupv-ctl avc420` for a client that cannot use AVC444v2.
-- **Not validated:** 4K, multi-monitor, HiDPI scaling, several GPU VMs at once, multi-user use.
+- FreeRDP 4K ran in hardware AVC420 and software AVC444v2. At 4K, the default hardware AVC444v2
+  helper failed its warm-up and the session switched to x264. The requested 150% and 200%
+  desktop scales need further verification. See the [display results](../benchmarks/validation/display/README.md).
+- Only FreeRDP was used for 4K, multi-monitor and scaling: native clients (mstsc, Windows App) at 4K, with
+  several monitors and with HiDPI scaling, several GPU VMs at once, and multi-user use still need validation.
 - Benchmarks are from one workload on one machine (see [benchmarks](benchmarks.md#validity-and-caveats)).
 - The [regression suite](../tests/README.md) uses FreeRDP. The full tier needs local
   standalone encoder fixtures and reports historical evidence that needs the old
@@ -86,12 +91,15 @@ around instead of fixing. Read this before relying on it.
 - A mode switch restarts the RDP daemon; connected clients must reconnect.
 - `gpupv-ctl test-rollback` deliberately provokes a crash loop and interrupts RDP until the automatic
   rollback completes.
-- The installed snapshot still references the build's compiled-in data directory through a symlink created by
-  the installer; fully self-contained snapshots are on the roadmap.
+- Patched builds can read shader and CUDA data from the installed snapshot (`GPUPV_GRD_DATA_DIR`), but that
+  path is not yet verified end to end (the sandboxed test could not initialise EGL). The installer still
+  creates the symlink at the compiled-in data path as a fallback. Portable archives can be staged for validation.
+  Archive-to-service installation, upgrade with rollback, uninstall, and second-VM portability validation
+  remain on the roadmap. Snapshots require system libraries and the locally sourced AMD driver files.
 - An optional AppArmor profile is provided for the namespace wrapper but is not needed with bubblewrap and was
   not part of the validated deployment.
 
 ## Clipboard
 
-See [clipboard limitations](clipboard.md#limitations): native-client validation outstanding; Mutter's 15 s and
-4 MB limits; no `image/png` from DIB-only Windows copies; no `CF_DIBV5` conversion.
+See [clipboard limitations](clipboard.md#limitations) for native-client verification of DIB and DIBV5,
+Mutter's 15 s and 4 MB limits, and supported bitmap formats.

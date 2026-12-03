@@ -13,8 +13,10 @@ out its initialization twice (10 s and 20 s back-off), then the session ends.
 | Daemon | Helper starts | Descendants alive 3 s after the daemon exited | Record |
 |---|---:|---|---|
 | encoder series 0001-0016 (v1.0.0-rc.1) | 2 | 2 (`sleep`, re-parented to the user manager) | [fork-old/](fork-old/) |
-| with 0017 (process-group kill) | 2 | none | [fork-new/](fork-new/) |
+| with the process-group patch (now 0018) | 2 | none | [fork-new/](fork-new/) |
 
+The patched daemon was built with the process-group patch directly on 0016 (before the runtime data
+directory patch 0017 existed); 0018 touches only `grd-avc-hw-helper.c` and applies unchanged on top of 0017.
 Both daemons exited 7 ms after the final SIGTERM. Session statistics for the patched run: 2 helper starts,
 2 init failures, 0 other failures (`fork-new/helper-events.log`).
 

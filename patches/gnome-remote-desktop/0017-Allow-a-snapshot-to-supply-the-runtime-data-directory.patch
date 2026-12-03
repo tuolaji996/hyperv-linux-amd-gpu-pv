@@ -1,0 +1,96 @@
+From f19cb5eb42fd149deda803c6c396f57ff22e0e5d Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 15:51:21 -0500
+Subject: [PATCH] Allow a snapshot to supply the runtime data directory
+
+Look up Vulkan shaders and CUDA PTX under an absolute runtime data directory when supplied. Keep the original Meson install directories for normal builds.
+---
+ src/grd-hwaccel-nvidia.c |  6 ++++--
+ src/grd-hwaccel-vulkan.c | 10 ++++++++--
+ src/grd-utils.c          | 11 +++++++++++
+ src/grd-utils.h          |  2 ++
+ 4 files changed, 25 insertions(+), 4 deletions(-)
+
+diff --git a/src/grd-hwaccel-nvidia.c b/src/grd-hwaccel-nvidia.c
+index b4640e0..be6358e 100644
+--- a/src/grd-hwaccel-nvidia.c
++++ b/src/grd-hwaccel-nvidia.c
+@@ -937,8 +937,10 @@ grd_hwaccel_nvidia_new (GrdEglThread *egl_thread)
+ 
+   hwaccel_nvidia->initialized = TRUE;
+ 
+-  dmg_ptx_path = g_strdup_printf ("%s/grd-cuda-damage-utils_30.ptx", GRD_DATA_DIR);
+-  avc_ptx_path = g_strdup_printf ("%s/grd-cuda-avc-utils_30.ptx", GRD_DATA_DIR);
++  const char *data_dir = grd_get_runtime_data_dir () ?: GRD_DATA_DIR;
++
++  dmg_ptx_path = g_build_filename (data_dir, "grd-cuda-damage-utils_30.ptx", NULL);
++  avc_ptx_path = g_build_filename (data_dir, "grd-cuda-avc-utils_30.ptx", NULL);
+ 
+   if (!g_file_get_contents (dmg_ptx_path, &dmg_ptx_instructions, NULL, &error) ||
+       !g_file_get_contents (avc_ptx_path, &avc_ptx_instructions, NULL, &error))
+diff --git a/src/grd-hwaccel-vulkan.c b/src/grd-hwaccel-vulkan.c
+index c188fa7..37f1dd7 100644
+--- a/src/grd-hwaccel-vulkan.c
++++ b/src/grd-hwaccel-vulkan.c
+@@ -32,6 +32,7 @@
+ #include "grd-debug.h"
+ #include "grd-drm-utils.h"
+ #include "grd-egl-thread.h"
++#include "grd-utils.h"
+ #include "grd-vk-device.h"
+ #include "grd-vk-physical-device.h"
+ #include "grd-vk-utils.h"
+@@ -997,11 +998,16 @@ static void
+ load_spirv_sources (GrdHwAccelVulkan *hwaccel_vulkan)
+ {
+   GrdVkSPIRVSources *spirv_sources = &hwaccel_vulkan->spirv_sources;
++  const char *data_dir = grd_get_runtime_data_dir ();
++  g_autofree char *shader_dir = NULL;
+   g_autofree char *avc_dual_view_path = NULL;
+   g_autoptr (GError) error = NULL;
+ 
+-  avc_dual_view_path = g_strdup_printf ("%s/grd-avc-dual-view_opt.spv",
+-                                        GRD_SHADER_DIR);
++  shader_dir = data_dir ? g_build_filename (data_dir, "shaders", NULL)
++                       : g_strdup (GRD_SHADER_DIR);
++  avc_dual_view_path = g_build_filename (shader_dir,
++                                       "grd-avc-dual-view_opt.spv",
++                                       NULL);
+   if (!load_spirv_source (avc_dual_view_path, &spirv_sources->avc_dual_view,
+                           &error))
+     g_error ("[HWAccel.Vulkan] Failed to load shader: %s", error->message);
+diff --git a/src/grd-utils.c b/src/grd-utils.c
+index 45a5b53..68fe7d1 100644
+--- a/src/grd-utils.c
++++ b/src/grd-utils.c
+@@ -41,6 +41,17 @@ typedef struct _GrdFdSource
+   GPollFD poll_fd;
+ } GrdFdSource;
+ 
++const char *
++grd_get_runtime_data_dir (void)
++{
++  const char *directory = g_getenv ("GPUPV_GRD_DATA_DIR");
++
++  if (directory && g_path_is_absolute (directory))
++    return directory;
++
++  return NULL;
++}
++
+ void
+ grd_sync_point_init (GrdSyncPoint *sync_point)
+ {
+diff --git a/src/grd-utils.h b/src/grd-utils.h
+index 8596f48..737847e 100644
+--- a/src/grd-utils.h
++++ b/src/grd-utils.h
+@@ -44,6 +44,8 @@ typedef struct _GrdSyncPoint
+   gboolean success;
+ } GrdSyncPoint;
+ 
++const char *grd_get_runtime_data_dir (void);
++
+ static inline uint32_t
+ grd_get_aligned_size (uint32_t size,
+                       uint32_t alignment)

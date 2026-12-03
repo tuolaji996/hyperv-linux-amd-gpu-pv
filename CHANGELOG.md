@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-- Encoder patch 0017: the hardware helper runs in its own process group, which is killed as a whole, so a
+- Encoder patch 0018: the hardware helper runs in its own process group, which is killed as a whole, so a
   wrapper or helper that forks leaves nothing behind (fault F6a2).
 - `gpupv-ctl` drop-in: `KillMode=mixed`, so a service stop no longer races the helper and is not counted as a
   helper failure. Takes effect after the next `gpupv-ctl <mode>`.
@@ -16,6 +16,14 @@ All notable changes to this project are documented here. The format follows
 - Hardened test-mode port and path checks, including explicit probe arguments and
   symlinks to production GRD credential paths.
 - Added a user-level tool to download and extract the Ubuntu build dependencies into a private sysroot.
+- Add FreeRDP 4K result records and generated pixel comparison regions. Record the hardware
+  AVC444v2 warm-up failure and measured x264 fallback at 3840×2160.
+- Added native-client procedures for visual checks, clipboard, input-to-photon latency and RDP playback diagnosis.
+- Exchange CF_DIBV5 with explicit alpha and synthesize Linux PNG from DIB-only client clipboard offers.
+- Relocatable data directory: a freshly built daemon reads its Vulkan shaders and CUDA PTX files from the
+  snapshot named in the service environment (`GPUPV_GRD_DATA_DIR`). Not yet exercised end to end: the
+  sandboxed test could not initialise EGL, so shader and CUDA loading from the snapshot are unverified.
+- Add local portable archive packaging, checksum verification and staging.
 
 ## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 

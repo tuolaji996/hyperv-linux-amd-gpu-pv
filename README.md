@@ -243,7 +243,9 @@ Mesa 26.0.x has an eventfd leak in this path and can rarely hang on a GPU fence.
 
 The clipboard series is independent of the encoder series. It addresses Unicode text, image transfer, PNG and alpha handling, HTML or rich text, timeouts, blocking writes, and a double-free issue in GNOME Remote Desktop 50.2.
 
-The scripted-client matrix passed 62 of 68 cases with the patches, compared with 35 of 56 for the stock build. The remaining failures also occur with stock. Native `mstsc` and macOS Windows App validation is still outstanding. Details are in [clipboard.md](docs/clipboard.md).
+The updated series also offers CF_DIBV5 and synthesizes PNG on the Linux side for DIB-only client copies.
+
+The original scripted-client matrix passed 62 of 68 cases with the patches, compared with 35 of 56 for the stock build. The remaining failures also occur with stock. Native `mstsc` and macOS Windows App validation is still outstanding. Details are in [clipboard.md](docs/clipboard.md).
 
 ## Useful commands
 
@@ -260,6 +262,8 @@ The full command reference and exit codes are in [installation.md](docs/installa
 
 For a decoder compatibility test, `gpupv-ctl avc444 --ref-scheme 0` selects a single-reference chain. See [the scheme guide](docs/troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
 
+Native clients can use the [visual and clipboard validation guides](docs/validation/native-clients.md).
+
 ## Regression tests
 
 Run `tests/run.sh ci` for GPU-free checks. The GPU tier checks settled image
@@ -267,6 +271,8 @@ quality, helper recovery and recycling, and a timed soak in isolated RDP session
 The [test guide](tests/README.md) lists the dependencies and every tier.
 
 ## Known limitations
+
+The reference FreeRDP tests confirmed 4K hardware AVC420 and two-monitor hardware AVC444v2. At 4K the AVC444v2 helper fell back to x264. See the [display results](benchmarks/validation/display/README.md).
 
 - Only the RX 6900 XT reference setup has been demonstrated end to end.
 - The host and guided installer scripts are experimental release candidates.
