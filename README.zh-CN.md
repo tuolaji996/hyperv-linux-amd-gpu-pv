@@ -260,6 +260,8 @@ Mesa 26.0.x 在这条路径中存在 eventfd 泄漏，也可能偶尔在 GPU fen
 
 解码器兼容性测试可用 `gpupv-ctl avc444 --ref-scheme 0` 选择单参考链。详见[参考方案说明](docs/troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions)。
 
+原生 RDP 客户端的画面与剪贴板测试步骤见[验证指南](docs/validation/native-clients.md)。
+
 ## 回归测试
 
 运行 `tests/run.sh ci` 可执行无需 GPU 的检查。GPU 测试会在隔离的 RDP 会话中检查

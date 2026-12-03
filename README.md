@@ -260,6 +260,8 @@ The full command reference and exit codes are in [installation.md](docs/installa
 
 For a decoder compatibility test, `gpupv-ctl avc444 --ref-scheme 0` selects a single-reference chain. See [the scheme guide](docs/troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
 
+Native clients can use the [visual and clipboard validation guides](docs/validation/native-clients.md).
+
 ## Regression tests
 
 Run `tests/run.sh ci` for GPU-free checks. The GPU tier checks settled image

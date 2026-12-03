@@ -67,6 +67,7 @@ around instead of fixing. Read this before relying on it.
 - **mstsc and the macOS Windows App were not visually validated.** Three real Windows-client sessions at
   2560 × 1440 used the hardware AVC444v2 path without encoder failures (protocol-level evidence only). The
   long-term-reference structure (scheme 2) is standard H.264, but Microsoft decoders were not tested with it.
+  See [the native results matrix](../benchmarks/validation/native-clients.md).
   `gpupv-ctl avc444` defaults to scheme 2. The scheme-0 option uses a single
   reference chain and can cost more bandwidth. See
   [the scheme guide](troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
