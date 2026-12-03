@@ -8,15 +8,22 @@
 # env: CYCLES (6), RES (1920x1080), HELPER (bwrap wrapper), GRD_ENV, SERVER_G ("-u GALLIUM_DRIVER" = CPU shell)
 SD=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)   # benchmarks/final/scripts
 TESTS_DIR=$(cd "$SD/../../../tests" && pwd); . "$TESTS_DIR/lib/test-env.sh"   # GPUPV_WORK, test credentials, production guard
+# The suite passes a dedicated runtime directory. Existing manual runs keep their current runtime location.
+export XDG_RUNTIME_DIR=${GPUPV_TEST_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/run/user/$UID}}
+if [ -n "$(ss -Hltn "sport = :$GPUPV_TEST_PORT")" ]; then
+  echo "Test port $GPUPV_TEST_PORT is busy" >&2
+  exit 1
+fi
+
 OUT=${BENCH_OUT:-$GPUPV_WORK/final-accept}   # run outputs go to $OUT/runs/<label>
 B=$GPUPV_WORK; FA=$SD; P=$TESTS_DIR/pix; F=$TESTS_DIR/fault; L=$1; O=$OUT/runs/$L; rm -rf $O; mkdir -p $O
 RES=${RES:-1920x1080}; CYCLES=${CYCLES:-6}
-GRD_BIN=${GRD_BIN:-$B/build/grd-next/src/gnome-remote-desktop-daemon}
-HELPER=${HELPER-$B/helper-next/helper-bwrap.sh}; [ "$HELPER" = none ] && HELPER=
+GRD_BIN=${GRD_BIN:-${GPUPV_GRD_BIN:-$B/build/grd-next/src/gnome-remote-desktop-daemon}}
+HELPER=${HELPER-${GPUPV_HELPER_WRAPPER:-$B/helper-next/helper-bwrap.sh}}; [ "$HELPER" = none ] && HELPER=
 G=${SERVER_G--u GALLIUM_DRIVER}
 TOTAL=$((CYCLES * 300 + 60))
 LIM=$((TOTAL + 150))
-env | sort > $O/effective_env
+env | grep -E '^(DISPLAY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|GALLIUM_DRIVER|LIBVA_DRIVER_NAME|GSK_RENDERER|GPUPV_TEST_PORT)=' > "$O/effective_env"
 env | grep -E '^(GRD_BIN|HELPER|GRD_ENV|RES|CYCLES|SERVER_G)=' > $O/env
 cat /proc/loadavg > $O/load_before; cat /proc/pressure/cpu >> $O/load_before
 # shot times (s after START): cycles 2,4,6 at 260 s into the cycle, final at TOTAL-30
@@ -29,17 +36,30 @@ env $G gnome-shell --headless --wayland-display wayland-fasrv --no-x11 > $O/shel
 SP=\$!
 sleep 7
 env -u GALLIUM_DRIVER -u LIBVA_DRIVER_NAME -u GSK_RENDERER ${HELPER:+GRD_AVC_HW_HELPER=$HELPER} $GRD_ENV G_MESSAGES_DEBUG=all \
-  XDG_DATA_HOME=$GRD_TEST_DATA_DIR $GRD_BIN --headless --rdp-port 3391 > $O/grd.log 2>&1 &
+  XDG_DATA_HOME=$GRD_TEST_DATA_DIR $GRD_BIN --headless --rdp-port "$GPUPV_TEST_PORT" > $O/grd.log 2>&1 &
 GP=\$!
 echo \$GP > $O/grd.pid
 python3 $F/procmon.py \$GP $O &
-touch $O/server.ready
+for ((attempt=0; attempt<150; attempt++)); do
+  if ss -Hltnp 'sport = :$GPUPV_TEST_PORT' | grep -Fq "pid=\$GP,"; then
+    touch $O/server.ready
+    break
+  fi
+  if ! kill -0 \$GP 2>/dev/null; then break; fi
+  sleep 0.1
+done
+if [ ! -e $O/server.ready ]; then
+  touch $O/abort
+  kill \$GP \$SP 2>/dev/null
+  wait 2>/dev/null
+  exit 1
+fi
 while [ ! -e $O/client.connected ] && [ ! -e $O/abort ]; do sleep 0.2; done
 sleep 4
 START=\$(( \$(date +%s%3N) + 6000 ))
 echo \$START > $O/start_ms
-WAYLAND_DISPLAY=wayland-fasrv XDG_SESSION_TYPE=wayland env $G setsid /opt/google/chrome/chrome --user-data-dir=$O/prof --no-first-run \
-  --no-default-browser-check --kiosk --hide-scrollbars "file://$FA/soak.html?start=\$START&cycles=$CYCLES" >> $O/chrome.log 2>&1 &
+WAYLAND_DISPLAY=wayland-fasrv XDG_SESSION_TYPE=wayland env $G setsid ${GPUPV_CHROME:-/opt/google/chrome/chrome} --user-data-dir=$O/prof --no-first-run \
+  --password-store=basic --no-default-browser-check --kiosk --hide-scrollbars "file://$FA/soak.html?start=\$START&cycles=$CYCLES" >> $O/chrome.log 2>&1 &
 HP=\$!
 sleep 1
 grep -c d3d12 /proc/\$SP/maps > $O/shell_d3d12_maps 2>/dev/null
@@ -63,11 +83,14 @@ cat > $O/client.sh <<EOF
 #!/bin/bash
 gnome-shell --headless --virtual-monitor $RES --wayland-display wayland-facli --no-x11 > $O/cshell.log 2>&1 &
 SP=\$!
-while [ ! -e $O/server.ready ]; do sleep 0.2; done
+while [ ! -e $O/server.ready ]; do
+  if [ -e $O/abort ]; then kill \$SP 2>/dev/null; wait 2>/dev/null; exit 1; fi
+  sleep 0.2
+done
 sleep 5
 date +%s.%N > $O/t_client_start
-WAYLAND_DISPLAY=wayland-facli XDG_SESSION_TYPE=wayland SDL_VIDEODRIVER=wayland SDL_AUDIODRIVER=dummy LD_LIBRARY_PATH=$B/prefix-freerdp/lib \
-  setsid $B/prefix-freerdp/bin/sdl-freerdp /v:127.0.0.1:3391 /u:$RDP_TEST_USER "/p:\$(cat $RDP_TEST_PASSWORD_FILE)" /cert:ignore /size:$RES +f \
+WAYLAND_DISPLAY=wayland-facli XDG_SESSION_TYPE=wayland SDL_VIDEODRIVER=wayland SDL_AUDIODRIVER=dummy LD_LIBRARY_PATH=${GPUPV_FREERDP_LIB:-$B/prefix-freerdp/lib} \
+  setsid ${GPUPV_FREERDP_BIN:-$B/prefix-freerdp/bin/sdl-freerdp} /v:127.0.0.1:$GPUPV_TEST_PORT /u:$RDP_TEST_USER "/p:\$(cat $RDP_TEST_PASSWORD_FILE)" /cert:ignore /size:$RES +f \
   /gfx:AVC444:on /network:lan -clipboard /audio-mode:2 /log-level:INFO "/log-filters:com.freerdp.channels.rdpgfx.client:TRACE" > $O/client.log 2>&1 &
 CP=\$!
 echo \$CP > $O/client.pgid
@@ -84,11 +107,20 @@ kill -- -\$CP 2>/dev/null; sleep 1; kill \$SP 2>/dev/null; wait 2>/dev/null
 EOF
 chmod +x $O/server.sh $O/client.sh
 ( sleep $((TOTAL + 120)); touch $O/abort ) > /dev/null 2>&1 & WD=$!
-timeout $LIM dbus-run-session -- $O/client.sh 2>/dev/null &
-timeout $LIM dbus-run-session -- $O/server.sh 2>/dev/null
-wait %2 2>/dev/null; pkill -P $WD 2>/dev/null; kill $WD 2>/dev/null
+timeout "$LIM" dbus-run-session ${GPUPV_DBUS_CONFIG:+--config-file="$GPUPV_DBUS_CONFIG"} -- "$O/client.sh" 2>"$O/client-session.log" &
+client_session=$!
+server_rc=0
+timeout "$LIM" dbus-run-session ${GPUPV_DBUS_CONFIG:+--config-file="$GPUPV_DBUS_CONFIG"} -- "$O/server.sh" 2>"$O/server-session.log" || server_rc=$?
+client_rc=0
+wait "$client_session" || client_rc=$?
+pkill -P "$WD" 2>/dev/null
+kill "$WD" 2>/dev/null
+if [ "$server_rc" != 0 ] || [ "$client_rc" != 0 ] || [ -e "$O/abort" ]; then
+  echo "Isolated RDP session failed; see $O" >&2
+  exit 1
+fi
 sleep 4
-rm -rf $O/prof*; rm -f /run/user/$UID/gnome-shell-disable-extensions /run/user/$UID/wayland-fasrv* /run/user/$UID/wayland-facli*
+rm -rf $O/prof*; rm -f "$XDG_RUNTIME_DIR"/wayland-fasrv* "$XDG_RUNTIME_DIR"/wayland-facli*
 i=0; for s in $SHOTS; do
   if [ -s $O/src-$i-0.png ] && [ -s $O/dec-$i-0.png ]; then echo "-- shot $i at START+${s}s"; python3 $F/align.py $O/src-$i-0.png $O/dec-$i-0.png $O/deca-$i.png; python3 $F/compare.py $O/src-$i-0.png $O/deca-$i.png $O/crop$i; else echo "-- shot $i missing"; fi
   i=$((i+1)); done > $O/psnr.txt 2>&1

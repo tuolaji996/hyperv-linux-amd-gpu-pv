@@ -258,6 +258,14 @@ The scripted-client matrix passed 62 of 68 cases with the patches, compared with
 
 The full command reference and exit codes are in [installation.md](docs/installation.md) and [rollback.md](docs/rollback.md).
 
+For a decoder compatibility test, `gpupv-ctl avc444 --ref-scheme 0` selects a single-reference chain. See [the scheme guide](docs/troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
+
+## Regression tests
+
+Run `tests/run.sh ci` for GPU-free checks. The GPU tier checks settled image
+quality, helper recovery and recycling, and a timed soak in isolated RDP sessions.
+The [test guide](tests/README.md) lists the dependencies and every tier.
+
 ## Known limitations
 
 The reference FreeRDP tests confirmed 4K hardware AVC420 and two-monitor hardware AVC444v2. At 4K the AVC444v2 helper fell back to x264. See the [display results](benchmarks/validation/display/README.md).
