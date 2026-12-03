@@ -178,11 +178,13 @@ say "snapshot $LIB/$VER ($DVER, wrappers: ${WRAPPERS[*]}, content $CONTENT)"
 switch_current "$VER"
 fi
 
-# For legacy builds, if the compiled-in directory is missing, link it to the snapshot's data dir (through
-# `current`, so it follows snapshot switches). Never replaces an existing directory or a foreign symlink.
-# GPUPV_DATA_LINK=0 (tests) skips this.
+# If the compiled-in directory is missing, link it to the snapshot's data dir (through `current`, so it
+# follows snapshot switches). Also done for relocatable builds: install.sh switches `current` without
+# rewriting encoder.conf, so until the next `gpupv-ctl <mode>` writes GPUPV_GRD_DATA_DIR, a restart of the
+# unit (crash, reboot) runs the new daemon with the old configuration and needs this fallback.
+# Never replaces an existing directory or a foreign symlink. GPUPV_DATA_LINK=0 (tests) skips this.
 LINKT=$LIB/current/share/gnome-remote-desktop
-if [ "$RELOCATABLE" = 0 ] && [ "${GPUPV_DATA_LINK:-1}" = 1 ]; then
+if [ "${GPUPV_DATA_LINK:-1}" = 1 ]; then
   if [ -L "$GRD_DATA_DIR" ]; then
     cur_t=$(readlink "$GRD_DATA_DIR")
     case $cur_t in

@@ -106,7 +106,8 @@ gen_conf() {  # gen_conf <mode>
   echo "GPUPV_MODE=$1"
   echo "GPUPV_SNAPSHOT=$(current_snapshot)"
   echo "GPUPV_PORT=$PORT"
-  if grep -qx 'grd_data_relocatable=1' "$LIB/current/MANIFEST" 2>/dev/null; then
+  # Relocatable daemon builds contain the variable name; works for key=value and JSON (archive) MANIFESTs.
+  if grep -aqF GPUPV_GRD_DATA_DIR "$LIB/current/bin/gnome-remote-desktop-daemon" 2>/dev/null; then
     echo "GPUPV_GRD_DATA_DIR=$LIB/current/share/gnome-remote-desktop"
   fi
   case $1 in

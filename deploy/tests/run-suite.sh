@@ -161,7 +161,16 @@ systemctl --user stop $R
   unset GPUPV_LIB_DIR GPUPV_BIN_DIR GPUPV_NO_UNITS GPUPV_DATA_LINK
 } 2>&1 | san > "$TR/09-install.txt"
 
-"$K/snapshot-selfcontained.sh" "$T/libreal/current" 2>&1 | san > "$TR/10-snapshot-selfcontained-datadir.txt"
+{ m=$T/libreal/current/MANIFEST
+  if grep -qx 'grd_data_relocatable=1' "$m"; then
+    # the directory that holds both the recorded build tree and the compiled-in data dir
+    dev=$(python3 -c 'import os, sys; print(os.path.commonpath(sys.argv[1:]))' \
+          "$(sed -n 's/^build_dir=//p' "$m")" "$(sed -n 's/^grd_data_dir=//p' "$m")")
+    GPUPV_DEV_DIR=$dev "$K/snapshot-selfcontained.sh" "$T/libreal/current"; echo "rc=$?"
+  else
+    echo "SKIP: legacy snapshot without grd_data_relocatable=1 (it relies on the compiled-in data link)"
+  fi
+} 2>&1 | san > "$TR/10-snapshot-selfcontained-datadir.txt"
 
 "$K/setup-test-env.sh" --teardown "$T" 2>&1 | san > "$TR/11-teardown.txt"
 for f in "$TR"/*.txt; do printf '%-55s %s\n' "$(basename "$f")" "$(grep -cE 'rc=[1-9]|\[FAIL\]|!!!' "$f") rc!=0/FAIL/!!! lines"; done
