@@ -3,7 +3,7 @@
 All scripts are non-interactive, never use sudo, never install outside the directory you give them and never
 start, stop or reconfigure a service. They exit non-zero on failure.
 
-Once their arguments are parsed, both scripts end with one machine-readable line on stdout (paths are absolute
+Once their arguments are parsed, both build scripts end with one machine-readable line on stdout (paths are absolute
 and never contain whitespace; such paths are refused):
 
 ```
@@ -14,6 +14,7 @@ RESULT build-helper status=fail exit=<code> helper_dir=<dir>
 ```
 
 ```
+scripts/make-sysroot.sh --out DIR
 scripts/build-grd.sh --prefix DIR [--work DIR] [--src DIR] [--no-clipboard] [--jobs N] [--sysroot DIR]
 scripts/build-grd.sh --print-deps          # Ubuntu build dependencies (apt package names), one line
 scripts/build-helper.sh --out DIR [--sysroot DIR] [--conf helper-ns.conf]
@@ -37,15 +38,26 @@ scripts/build-helper.sh --print-deps
 Exit codes: 0 ok, 1 usage, 2 dependency/checkout problem, 3 patch did not apply or tree mismatch,
 4 configure/build/install failed.
 
-`--sysroot DIR` reproduces how the reference build was done without root: the `-dev` packages were downloaded
-with `apt download` and extracted with `dpkg -x` into a directory whose `.pc` files were rewritten to absolute
-paths; headers, `pkg-config` data and build tools came from there, runtime libraries from the system. On a
-machine where `--print-deps` packages are installed, leave `--sysroot` out.
+`scripts/make-sysroot.sh --out DIR` resolves both builders' package lists against
+Ubuntu's configured APT indexes. It extracts the packages into a new directory
+and writes resolved package versions to `DIR/.gpupv-sysroot`. The builders take
+`--sysroot DIR` and use the guest's runtime libraries at launch. Enable Ubuntu
+universe and multiverse in the package indexes. The sysroot includes
+`libfdk-aac-dev` from multiverse, which has its own licence terms.
+
+```sh
+scripts/make-sysroot.sh --out "$HOME/gpupv-sysroot"
+scripts/build-grd.sh --prefix "$HOME/gpupv-grd" --sysroot "$HOME/gpupv-sysroot"
+scripts/build-helper.sh --out "$HOME/gpupv-helper" --sysroot "$HOME/gpupv-sysroot"
+```
+
+On a machine with the packages listed by `--print-deps` installed, leave
+`--sysroot` out.
 
 Verified (2026-11-29, in a scratch directory, with the reference sysroot): fresh clone, both series applied,
 tree hashes matched, build and install succeeded, `GNOME Remote Desktop 50.2` reported; 71 compiler warnings,
-the same count as the deployed build's log. Not verified: a build with system-installed `-dev` packages (the
-reference machine has none installed).
+the same count as the deployed build's log. The apt route passed in a clean
+Ubuntu 26.04 container. See [build validation](../benchmarks/validation/build/README.md).
 
 The compiled-in data directory of the result is `<prefix>/share/gnome-remote-desktop`; keep the prefix in
 place (see `deploy/README.md`, "Portability").

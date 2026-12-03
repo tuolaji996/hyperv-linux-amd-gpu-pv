@@ -82,7 +82,7 @@ prop() { systemctl --user show -p "$1" --value "$UNIT" 2>/dev/null; }
 # Configuration files
 mode_desc() {
   case $1 in
-    avc444)   echo "avc444 (custom daemon, hardware AVC444v2 via helper, reference scheme 2)";;
+    avc444)   echo "avc444 (custom daemon, hardware AVC444v2 via helper, reference scheme ${2:-2})";;
     avc420)   echo "avc420 (custom daemon, hardware AVC420 via helper)";;
     software) echo "software (custom daemon, x264 software AVC444/AVC420, no helper)";;
     stock)    echo "stock (RFX, original service)";;
@@ -98,8 +98,9 @@ configured_mode() {
   echo "${m:-inconsistent}"
 }
 current_snapshot() { readlink "$LIB/current" 2>/dev/null || true; }
+configured_ref_scheme() { local scheme; scheme=$(conf_get "$CONF" GRD_AVC_HW_REF_SCHEME); echo "${scheme:-2}"; }
 
-gen_conf() {  # gen_conf <mode>
+gen_conf() {  # gen_conf <mode> [AVC444 reference scheme]
   local h=$LIB/current/helper/${WRAPPER:-helper-bwrap.sh}
   echo "# Managed by gpupv-ctl - do not edit. Loaded by $DROPIN_NAME (EnvironmentFile=)."
   echo "# The daemon never gets GALLIUM_DRIVER/LIBVA_DRIVER_NAME/...: 50-no-d3d12.conf unsets them."
@@ -111,7 +112,7 @@ gen_conf() {  # gen_conf <mode>
     echo "GPUPV_GRD_DATA_DIR=$LIB/current/share/gnome-remote-desktop"
   fi
   case $1 in
-    avc444) echo "GPUPV_WRAPPER=$WRAPPER"; echo "GRD_AVC_HW_HELPER=$h"; echo "GRD_AVC_HW_REF_SCHEME=2";;
+    avc444) echo "GPUPV_WRAPPER=$WRAPPER"; echo "GRD_AVC_HW_HELPER=$h"; echo "GRD_AVC_HW_REF_SCHEME=${2:-2}";;
     avc420) echo "GPUPV_WRAPPER=$WRAPPER"; echo "GRD_AVC_HW_HELPER=$h"; echo "GRD_AVC_HW_AVC420=1";;
     software) ;;
   esac
@@ -404,14 +405,14 @@ take_lock() {  # take_lock <wait seconds, 0 = fail immediately>
 release_lock() { rm -f "$LOCK.pid"; flock -u 9 2>/dev/null; exec 9>&-; }
 
 # ---------------------------------------------------------------------------------------------------
-apply_config() {  # apply_config <mode|stock> [saved dir]  - writes config (or removes drop-in) and reloads
+apply_config() {  # apply_config <mode|stock> [saved dir] [AVC444 reference scheme]
   local m=$1 saved=${2:-}
   if [ "$m" = stock ]; then
     rm -f "$DROPIN"
   elif [ -n "$saved" ]; then
     write_atomic "$CONF" < "$saved/encoder.conf" && write_atomic "$DROPIN" < "$saved/$DROPIN_NAME" || return 1
   else
-    gen_conf "$m" | write_atomic "$CONF" && gen_dropin | write_atomic "$DROPIN" || return 1
+    gen_conf "$m" "${3:-2}" | write_atomic "$CONF" && gen_dropin | write_atomic "$DROPIN" || return 1
   fi
   sc daemon-reload
 }
@@ -424,7 +425,7 @@ restart_unit() {  # sets RESTART_SINCE (epoch seconds before the restart)
 }
 
 cmd_switch() {
-  local m=$1 force=$2 prev since saved rc
+  local m=$1 force=$2 scheme=$3 prev since saved rc
   ensure_user_manager
   take_lock 0
   say "${C_B}gpupv-ctl $m${C_N}: $UNIT, port $PORT"
@@ -438,10 +439,11 @@ cmd_switch() {
   [ "$prev" = inconsistent ] && { warn "drop-in present but $CONF has no mode; treating previous as stock"; prev=stock; }
 
   # idempotency: identical config, loaded and running -> nothing to restart
-  if [ "$force" = 0 ] && [ "$prev" = "$m" ] && cmp -s "$CONF" <(gen_conf "$m") && cmp -s "$DROPIN" <(gen_dropin) \
+  if [ "$force" = 0 ] && [ "$prev" = "$m" ] && cmp -s "$CONF" <(gen_conf "$m" "$scheme") && cmp -s "$DROPIN" <(gen_dropin) \
      && [ "$(prop NeedDaemonReload)" = no ] && [ "$(prop ActiveState)" = active ]; then
     local dp; dp=$(daemon_pid)
-    if [ -n "$dp" ] && [ "$(proc_env "$dp" GPUPV_MODE)" = "$m" ] && [ "$(proc_env "$dp" GPUPV_SNAPSHOT)" = "$(current_snapshot)" ]; then
+    if [ -n "$dp" ] && [ "$(proc_env "$dp" GPUPV_MODE)" = "$m" ] && [ "$(proc_env "$dp" GPUPV_SNAPSHOT)" = "$(current_snapshot)" ] \
+       && { [ "$m" != avc444 ] || [ "$(proc_env "$dp" GRD_AVC_HW_REF_SCHEME)" = "$scheme" ]; }; then
       say "Already in mode $m with snapshot $(current_snapshot) and running it: nothing changed, not restarted (use --force to restart)."
       if port_listening "$PORT"; then ok "port $PORT listening"; else bad "port $PORT not listening"; fi
       hist "$m no-op (already active, pid $dp)"
@@ -452,13 +454,13 @@ cmd_switch() {
   saved=$STATE/prev; rm -rf "$saved"; mkdir -p "$saved"
   echo "$prev" > "$saved/mode"
   if [ "$prev" != stock ]; then cp -p "$CONF" "$saved/encoder.conf"; cp -p "$DROPIN" "$saved/$DROPIN_NAME"; fi
-  say "Previous configuration: $(mode_desc "$prev") (saved in $saved)"
-  say "Switching to $(mode_desc "$m"). Connected RDP clients are dropped for a few seconds; the desktop session is not touched."
+  say "Previous configuration: $(mode_desc "$prev" "$(configured_ref_scheme)") (saved in $saved)"
+  say "Switching to $(mode_desc "$m" "$scheme"). Connected RDP clients are dropped for a few seconds; the desktop session is not touched."
   hist "$m START (previous $prev, snapshot $(current_snapshot))"
-  if ! apply_config "$m"; then err "writing the configuration failed"; apply_config "$prev" "$saved"; release_lock; exit $EXIT_PREREQ; fi
+  if ! apply_config "$m" '' "$scheme"; then err "writing the configuration failed"; apply_config "$prev" "$saved"; release_lock; exit $EXIT_PREREQ; fi
   restart_unit; since=$RESTART_SINCE
   if health_check custom "$since"; then
-    say "${C_G}${C_B}Switched to $m.${C_N} $(mode_desc "$m"), main pid $(main_pid)."
+    say "${C_G}${C_B}Switched to $m.${C_N} $(mode_desc "$m" "$scheme"), main pid $(main_pid)."
     hist "$m OK (pid $(main_pid))"
     release_lock; exit $EXIT_OK
   fi
@@ -569,14 +571,14 @@ cmd_test_rollback() {
 # ---------------------------------------------------------------------------------------------------
 cmd_status() {
   ensure_user_manager
-  local cm st sub mp dp path rm cpu now since up nr cl helpers h rss fds ext snap rmode rsnap enc j last line
+  local cm st sub mp dp path rm cpu now since up nr cl helpers h rss fds ext snap rmode rsnap enc j last line rscheme
   cm=$(configured_mode)
   st=$(prop ActiveState); sub=$(prop SubState); mp=$(main_pid); dp=$(daemon_pid)
   now=$(date +%s); since=$(start_epoch)
   say "${C_B}gpupv-ctl status${C_N} - $UNIT, port $PORT"
   if [ "$cm" = stock ]; then row "Configured mode:" "$(mode_desc stock) - no $DROPIN_NAME"
   elif [ "$cm" = inconsistent ]; then row "Configured mode:" "${C_R}INCONSISTENT${C_N}: $DROPIN_NAME present but $CONF has no GPUPV_MODE (fix: gpupv-ctl rollback)"
-  else row "Configured mode:" "$(mode_desc "$cm")"; fi
+  else row "Configured mode:" "$(mode_desc "$cm" "$(configured_ref_scheme)")"; fi
   [ -e "$DROPIN" ] && [ "$(prop NeedDaemonReload)" = yes ] && row "" "${C_Y}unit files changed on disk but not reloaded${C_N}"
   # running daemon
   if [ -n "$dp" ]; then
@@ -585,6 +587,10 @@ cmd_status() {
       rsnap=$(basename "$(dirname "$(dirname "$path")")")
       rmode=$(proc_env "$dp" GPUPV_MODE)
       row "Running daemon:" "custom snapshot $rsnap, pid $dp ($path), mode ${rmode:-?}"
+      if [ "$rmode" = avc444 ]; then
+        rscheme=$(proc_env "$dp" GRD_AVC_HW_REF_SCHEME)
+        row "Running scheme:" "${rscheme:-2} (AVC444v2 reference scheme)"
+      fi
       [ "$rsnap" != "$(current_snapshot)" ] && row "" "${C_Y}snapshot 'current' is $(current_snapshot): restart with gpupv-ctl $cm to use it${C_N}"
       [ "$cm" != "${rmode:-}" ] && row "" "${C_Y}running mode differs from the configured mode (restart pending)${C_N}"
     else
@@ -707,7 +713,8 @@ ${B}COMMANDS${N}
   status              Configured mode AND the encoder actually in use, service state, uptime, restarts,
                       port, clients, helper pid/RSS/fds, daemon RSS/CPU, 24 h failure/fallback/recycle
                       counts, snapshot, last auto-rollback.
-  avc444              Custom daemon + hardware AVC444v2 helper (reference scheme 2). Recommended.
+  avc444 [--ref-scheme 0|2]
+                      Custom daemon + hardware AVC444v2 helper. Default: scheme 2.
   avc420              Custom daemon + hardware AVC420 helper (no AVC444).
   software            Custom daemon, x264 software encoding, no helper (does not need the GPU).
   rollback            Remove the gpupv drop-in and restart the STOCK daemon (RFX). Needs nothing from
@@ -777,6 +784,10 @@ path_within() {
 }
 GUARD_FAILS=0
 guard_refuse() { err "GPUPV_REQUIRE_TEST=1 but $*: refusing"; GUARD_FAILS=$((GUARD_FAILS + 1)); }
+test_port_is_safe() {
+  case $1 in ''|0*|*[!0-9]*|??????*|3389) return 1 ;; esac
+  [ "$1" -le 65535 ]
+}
 # Production defaults are checked against both $HOME and the passwd home directory, so a test run with a
 # fake HOME cannot reach the real live paths either.
 require_test_target() {
@@ -788,7 +799,7 @@ require_test_target() {
   case $UNIT in gpupv-test-*) ;; *) guard_refuse "the target unit is $UNIT (not gpupv-test-*)" ;; esac
   case $ROLLBACK_UNIT in gpupv-test-*) ;; *) guard_refuse "the rollback unit is $ROLLBACK_UNIT (not gpupv-test-*)" ;; esac
   [ "$ROLLBACK_UNIT" != "$live_rb" ] || guard_refuse "the rollback unit is the live $live_rb"
-  [ "$PORT" != 3389 ] || guard_refuse "the port is the live RDP port 3389"
+  test_port_is_safe "$PORT" || guard_refuse "the port $PORT is invalid or is the live RDP port 3389"
   case ${DROPIN_DIR%/} in */gpupv-test-*.d) ;; *) guard_refuse "the drop-in dir $DROPIN_DIR is not a gpupv-test-*.d dir" ;; esac
   for h in "${homes[@]}"; do
     path_within "$DROPIN_DIR" "$h/.config/systemd/user/$live_unit.d" && guard_refuse "the drop-in dir $DROPIN_DIR is the live one"
@@ -807,14 +818,32 @@ main() {
   # incomplete test setup can never fall through to the live service or its config, snapshots or state.
   if [ "${GPUPV_REQUIRE_TEST:-0}" = 1 ]; then
     require_test_target || exit $EXIT_USAGE
+    case $cmd in
+      probe|port-check)
+        test_port_is_safe "${1:-$PORT}" || {
+          guard_refuse "the port ${1:-$PORT} is invalid or is the live RDP port 3389"
+          exit "$EXIT_USAGE"
+        } ;;
+    esac
   fi
   case $cmd in
     help|-h|--help) cmd_help ;;
     status) [ $# -eq 0 ] || { err "status takes no arguments"; usage_short; exit $EXIT_USAGE; }; cmd_status ;;
     avc444|avc420|software)
-      local force=0
-      case ${1:-} in --force) force=1;; "") ;; *) err "unknown option $1"; usage_short; exit $EXIT_USAGE;; esac
-      cmd_switch "$cmd" "$force" ;;
+      local force=0 scheme=''
+      while [ "$#" -gt 0 ]; do
+        case $1 in
+          --force) force=1; shift ;;
+          --ref-scheme)
+            if [ "$cmd" != avc444 ] || [ -n "$scheme" ]; then
+              err '--ref-scheme is available once per avc444 command'; exit "$EXIT_USAGE"
+            fi
+            case ${2:-} in 0|2) scheme=$2 ;; *) err '--ref-scheme requires 0 or 2'; exit "$EXIT_USAGE" ;; esac
+            shift 2 ;;
+          *) err "unknown option $1"; usage_short; exit "$EXIT_USAGE" ;;
+        esac
+      done
+      cmd_switch "$cmd" "$force" "${scheme:-2}" ;;
     rollback)
       local auto=0
       case ${1:-} in --auto) auto=1;; "") ;; *) err "unknown option $1"; usage_short; exit $EXIT_USAGE;; esac
