@@ -1,8 +1,3 @@
-# GPU-free regression tests that are safe to run anywhere: every test uses a throw-away HOME and
-# stub systemctl/journalctl, so no real unit or service is ever reached.
-#
-# - desktop-gpu rollback: removing the GPU desktop switch never deletes 50-no-d3d12.conf
-# - gpupv-ctl test-mode guard: refuses any production target (unit, port, drop-in, conf/lib/state dirs)
 name: tests
 
 on:
@@ -15,9 +10,14 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Desktop GPU rollback keeps 50-no-d3d12.conf
-        run: sh tests/desktop-gpu/rollback-keeps-no-d3d12.sh
-      - name: gpupv-ctl production-refusal guard
-        run: bash deploy/tests/guard-selftest.sh
+      - name: Install regression dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libva-dev \
+            libwinpr3-dev libcairo2-dev libglib2.0-dev python3-gi gir1.2-gdkpixbuf-2.0 \
+            dbus-daemon libglib2.0-bin iproute2 openssl
+      - name: Run GPU-free regression suite
+        run: tests/run.sh ci
