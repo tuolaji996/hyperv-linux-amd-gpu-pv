@@ -96,8 +96,9 @@ and a scripted CLIPRDR client that emulates the format sets mstsc sends. The pro
 - **Not yet validated with native clients.** Every client-side result comes from the scripted client.
   Behaviour of real mstsc and the macOS Windows App with `PNG`, synthesised `CF_DIB`, large Linux → Windows
   DIBs and the 50 ms coalescing delay still needs to be checked.
-- **Mutter limits remain:** Mutter's 15 s transfer cleanup, and its clipboard manager keeps only the first
-  4 MB of text after the source app closes.
+- **Mutter limits remain.** An unanswered writer request expires at 15 s. The clipboard manager keeps one
+  preferred representation after the source app closes, bounded to 4 MB for text. The
+  [isolated Mutter probe](../tests/clipboard/mutter/README.md) covers expiry, failed writes and persistence.
 - When a client exposes only CF_DIB or CF_DIBV5, the daemon offers Linux `image/png` and
   `image/bmp`. Native PNG is preferred. For DIB-only PNG synthesis, V5 takes priority when
   available because it can describe an alpha channel. Linux PNG is also offered to clients as
@@ -106,7 +107,8 @@ and a scripted CLIPRDR client that emulates the format sets mstsc sends. The pro
 - The converter supports uncompressed 16/24/32-bit rows and 16/32-bit bitfields. It validates
   dimensions, pixel offsets, colour-space declarations and masks before allocating an image.
   Embedded colour profiles are validated for bounds and left uninterpreted. V5 alpha is
-  interpreted as straight alpha. Cairo premultiplication can round low-alpha channels;
+  interpreted as straight alpha; an image whose alpha is 0 in every pixel (common for GDI and
+  screenshot DIBs) is treated as opaque, as Windows does. Cairo premultiplication can round low-alpha channels;
   the emitted V5 data uses straight alpha. Source applications that provide premultiplied
   V5 pixels without a separate convention still need native-client validation.
 - A Linux reader that asks only for plain `text/plain` gets nothing from Windows.

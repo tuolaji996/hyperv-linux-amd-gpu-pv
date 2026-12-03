@@ -70,6 +70,13 @@ systemctl --user start $U; sleep 1
   echo; echo '$ daemon env per start'; journalctl --user -u $U --since -2min --no-pager -o cat | grep 'mock-grd: role'
 } 2>&1 | san > "$TR/02-modes-idempotency-wrapper-choice.txt"
 
+"$K/ref-scheme-selftest.sh" "$T" 2>&1 | san > "$TR/02b-reference-scheme.txt"
+if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+  echo "Reference scheme test failed. See $TR/02b-reference-scheme.txt" >&2
+  "$K/setup-test-env.sh" --teardown "$T"
+  exit 1
+fi
+
 { echo '# simulated client session: daemon spawns the helper through helper-bwrap.sh (daemon -> bwrap -> grd-vaenc-next)'
   client 30; sleep 2
   dp=$(mainpid $U); echo "\$ ps --forest below the daemon ($dp)"; ps -o pid,ppid,comm --forest -g "$(ps -o sid= -p "$dp" | tr -d ' ')" | grep -E "bwrap|grd-vaenc|python|PID"

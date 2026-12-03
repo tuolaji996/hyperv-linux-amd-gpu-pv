@@ -260,6 +260,14 @@ The original scripted-client matrix passed 62 of 68 cases with the patches, comp
 
 The full command reference and exit codes are in [installation.md](docs/installation.md) and [rollback.md](docs/rollback.md).
 
+For a decoder compatibility test, `gpupv-ctl avc444 --ref-scheme 0` selects a single-reference chain. See [the scheme guide](docs/troubleshooting.md#avc444v2-client-shows-stale-or-smeared-regions).
+
+## Regression tests
+
+Run `tests/run.sh ci` for GPU-free checks. The GPU tier checks settled image
+quality, helper recovery and recycling, and a timed soak in isolated RDP sessions.
+The [test guide](tests/README.md) lists the dependencies and every tier.
+
 ## Known limitations
 
 - Only the RX 6900 XT reference setup has been demonstrated end to end.
