@@ -2,7 +2,12 @@
 
 Measure the same 2560×1440 AVC444v2 session under the GPU renderer and
 llvmpipe for three runs each. This procedure needs an operator-controlled
-desktop restart for each renderer change. Apply the guest's existing
+desktop restart for each renderer change.
+
+> **Production warning.** The renderer switch is per user account (`org.gnome.Shell@` drop-in and the
+> kill switch in `~/.config/gpupv`), and restarting the headless desktop ends every RDP session on it.
+> Do not run this on the account or VM people are working on; use a separate test guest or a
+> maintenance window agreed with its users. Apply the guest's existing
 [desktop GPU configuration](../linux-guest-setup.md) on the chosen test guest.
 Verify the active renderer in the test desktop before collecting data.
 

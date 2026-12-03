@@ -3,7 +3,7 @@
 The reference report records silent playback in Windows mstsc with both AAC
 and PCM while the daemon sends traffic. The client-side rendering stage and
 the effect of PipeWire's wrong-context warning remain open. See
-[the upstream investigation tracker](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/21).
+[issue #21](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/21) (this project's tracker; nothing has been reported upstream yet).
 
 ## Compare clients and daemons
 

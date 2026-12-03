@@ -7,14 +7,18 @@ result in [the results matrix](../../benchmarks/validation/native-clients.md).
 
 ## Prepare the isolated test desktop
 
-1. Use a disposable GNOME test desktop with a dedicated RDP unit, test account,
-   test credentials and a nonproduction port. The deployment test target in
-   [the test guide](../../deploy/DEPLOY.md#6-validation-evidence) uses units named `gpupv-test-*` and port
-   3393. Keep a separate shell into the guest for changing test modes.
-2. Load the test unit's configuration and set `GPUPV_REQUIRE_TEST=1`. Confirm
-   `GPUPV_UNIT` starts with `gpupv-test-` and the port matches the test listener.
-   Use the checkout's `deploy/gpupv-ctl`. Verify the target with `status` before
-   switching to `avc444`, `avc420` or `software`.
+1. A native client needs a real GNOME desktop behind the RDP service. The
+   `gpupv-test-*` units of [the deployment tests](../../deploy/DEPLOY.md#6-validation-evidence)
+   (port 3393) run a mock daemon or a stock daemon with a fake Mutter, so they
+   show no desktop and cannot be used here. Use one of:
+   - a **separate test guest** set up like the reference VM (preferred), or
+   - the **production service in an agreed maintenance window**: every
+     `gpupv-ctl avc444|avc420|software` restarts the RDP service and drops all
+     connected clients for a few seconds. Note the starting mode and return to it
+     at the end.
+2. Keep a separate shell (SSH) into the guest for changing modes. Run
+   `gpupv-ctl status` before and after each switch and record the encoder it
+   reports.
 3. Choose one monitor and 100% scaling. Start with 1920×1080, then repeat at
    2560×1440. Turn off smart sizing or automatic resizing so the capture matches
    the desktop pixels. In Windows App check the connection's Display settings.
