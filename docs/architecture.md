@@ -214,8 +214,9 @@ its job. A confinement profile needs to retain inherited socket I/O
 and the required device and library access while denying new network
 connections, unrelated home-directory access and ptrace.
 
-Bubblewrap separates the driver mount and helper lifetime from the
-daemon. The optional legacy AppArmor profile only permits the namespace
+Bubblewrap keeps the AMD driver mount private to the helper and ties
+the helper's lifetime to the daemon (bwrap stays its parent; the helper
+also sets `PR_SET_PDEATHSIG`). The optional legacy AppArmor profile only permits the namespace
 wrapper to create its user namespace. See the
 [parser check and standalone trace](../benchmarks/validation/helper-confinement/README.md)
 for the observed requirements and the remaining enforcement checks.
