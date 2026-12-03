@@ -39,7 +39,7 @@ Encoder
 Deployment
 - Run the experimental guided installers (`setup.sh`, `host/Install-GpuPv.ps1`) end to end on a fresh VM and
   a real Windows host; first real run of every `host/*.ps1` script.
-- A script that creates the private build sysroot (the reference build method), as an alternative to apt.
+- [Build sysroot creation](scripts/README.md#build-grdsh) extracts Ubuntu build dependencies under the current user.
 - Self-contained snapshots and a portable installer with upgrades.
 - Optional AppArmor profile for the helper.
 

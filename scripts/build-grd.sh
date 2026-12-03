@@ -75,9 +75,13 @@ if [ -n "$SYSROOT" ]; then
   export PATH="$SR/usr/bin:$PATH"
   export PYTHONPATH="$SR/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
   export LD_LIBRARY_PATH="$SR/usr/lib/$ML${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-  export PKG_CONFIG="$SR/usr/bin/pkgconf"
+  PKG_CONFIG=$(command -v pkgconf || command -v pkg-config) || die 'pkg-config not available in the sysroot or on the host' 2
+  export PKG_CONFIG
   export PKG_CONFIG_LIBDIR="$SR/usr/lib/$ML/pkgconfig:$SR/usr/share/pkgconfig:$SR/usr/lib/pkgconfig:/usr/lib/$ML/pkgconfig:/usr/share/pkgconfig"
   unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
+  # The sysroot's .pc files carry absolute sysroot paths (make-sysroot.sh rewrites them, as the
+  # reference sysroot did). PKG_CONFIG_SYSROOT_DIR stays unset: it would also rewrite the paths of
+  # -dev packages that are installed on the host and break the build there.
   export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/nonexistent PKG_CONFIG_SYSTEM_LIBRARY_PATH=/nonexistent
   export CPATH="$SR/usr/include:$SR/usr/include/$ML${CPATH:+:$CPATH}"
   export LIBRARY_PATH="$SR/usr/lib/$ML:/usr/lib/$ML${LIBRARY_PATH:+:$LIBRARY_PATH}"
@@ -121,8 +125,10 @@ meson install -C "$B" >/dev/null || die "meson install failed" 4
 
 D=$PREFIX/libexec/gnome-remote-desktop-daemon
 [ -x "$D" ] || die "$D missing after install" 4
-! ldd "$D" | grep 'not found' || die "unresolved libraries in $D" 4
-"$D" --version
+linked=$(env -u LD_LIBRARY_PATH ldd "$D") || die "cannot inspect runtime dependencies in $D" 4
+if [[ $linked == *'not found'* ]]; then printf '%s\n' "$linked" >&2; die "unresolved runtime libraries in $D" 4; fi
+if [[ -n $SYSROOT && $linked == *"$SR/"* ]]; then die "runtime library in the build sysroot" 4; fi
+env -u LD_LIBRARY_PATH "$D" --version
 grep -q GRD_AVC_HW_HELPER "$D" || die "$D lacks the hardware helper client" 4
 say "build dir (for deploy/install.sh): $B"
 say "done: $D"
