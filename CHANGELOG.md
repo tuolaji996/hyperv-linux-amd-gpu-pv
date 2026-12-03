@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 - Hardened test-mode port and path checks, including explicit probe arguments and
   symlinks to production GRD credential paths.
 - Added a user-level tool to download and extract the Ubuntu build dependencies into a private sysroot.
+- Add FreeRDP 4K result records and generated pixel comparison regions. Record the hardware
+  AVC444v2 warm-up failure and measured x264 fallback at 3840×2160.
 
 ## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 

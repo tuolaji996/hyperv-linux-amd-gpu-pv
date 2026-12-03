@@ -4,8 +4,9 @@
 $O/procs.log : "<epoch> <pid> <ppid> <state> <comm> <nfds>" for every descendant (only when something
                changed, plus every 2 s), and "<epoch> GRD fds=<n> shm=<memfds named grd-avc-main-picture>"
 $O/leftover  : after the daemon exited (+3 s): every helper-like pid ever seen that still exists, and
-               any zombie seen during the run."""
-import os, sys, time
+               any zombie seen during the run.
+$O/helper-resources.json : sampled helper memory and descriptor bounds, with no process identifiers."""
+import json, os, sys, time
 
 gp = int(sys.argv[1]); O = sys.argv[2]
 out = open(os.path.join(O, 'procs.log'), 'a', buffering=1)
@@ -33,7 +34,21 @@ def shm(pid):
     except Exception: return -1
     return n
 
+def rss_kib(pid):
+    try:
+        with open('/proc/%d/status' % pid) as status:
+            for line in status:
+                if line.startswith('VmRSS:'):
+                    return int(line.split()[1])
+    except OSError:
+        pass
+    return 0
+
+
 seen = {}; zombies = {}; last = None; last_full = 0
+helper_rss_kib = 0
+helper_fd_min = None
+helper_fd_max = 0
 while True:
     st = stat(gp)
     if st is None or st[1] == 'Z': break
@@ -55,13 +70,21 @@ while True:
         if c not in seen: seen[c] = (comm, start)
         else: seen[c] = (comm if comm not in ('sh', 'unshare', 'helper-ns.sh') else seen[c][0], start)
         if state == 'Z': zombies[(c, seen[c][0])] = (zombies.get((c, seen[c][0]), (now, now))[0], now)
-        rows.append('%d %d %s %s %d' % (c, ppid, state, comm, nfds(c)))
+        fds = nfds(c)
+        if comm == 'grd-vaenc-next' and fds >= 0:
+            helper_rss_kib = max(helper_rss_kib, rss_kib(c))
+            helper_fd_min = fds if helper_fd_min is None else min(helper_fd_min, fds)
+            helper_fd_max = max(helper_fd_max, fds)
+        rows.append('%d %d %s %s %d' % (c, ppid, state, comm, fds))
     key = ' | '.join(r.rsplit(' ', 1)[0] for r in rows)
     if key != last or now - last_full > 2:
         out.write('%.3f GRD fds=%d shm=%d\n' % (now, nfds(gp), shm(gp)))
         for r in rows: out.write('%.3f %s\n' % (now, r))
         last = key; last_full = now
     time.sleep(0.2)
+with open(os.path.join(O, 'helper-resources.json'), 'w') as resources:
+    json.dump({'peak_rss_kib': helper_rss_kib, 'min_fds': helper_fd_min,
+               'max_fds': helper_fd_max}, resources)
 t_exit = time.time()
 out.write('%.3f GRD exited\n' % t_exit)
 time.sleep(3)
