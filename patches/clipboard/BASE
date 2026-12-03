@@ -8,7 +8,7 @@ series: 11 patches (series file), applied with `git am` in order on top of the e
   0003        backport of upstream MR !440 (open at time of backport), author preserved
   0004-0011   local clipboard fixes
 
-result tree after 0011: 85bde5189095da5b1b968234d0f03693c0167eb6
+result tree after 0011: 58f4d791debd7fbb292db3a845024f5982db1b01
   (the tree of the deployed build; `git am` creates new commit ids, the
    `From <sha>` lines in the patch files are the original development commits)
 

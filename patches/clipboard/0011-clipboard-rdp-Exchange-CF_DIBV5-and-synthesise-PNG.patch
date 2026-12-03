@@ -1,24 +1,24 @@
-From 16788121847a3b790180106ff0c65aa04ceb63f3 Mon Sep 17 00:00:00 2001
+From 8a950f59cc4d2cd68d5323913828950b8e949215 Mon Sep 17 00:00:00 2001
 From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 16:19:14 -0500
 Subject: [PATCH] clipboard-rdp: Exchange CF_DIBV5 and synthesise PNG from DIB
 
 Validate packed DIB headers and masks before decoding. Prefer the native PNG when present. Emit straight alpha in CF_DIBV5 when the Linux source offers PNG. Addresses GNOME Remote Desktop issue #313.
 ---
- src/grd-clipboard-dib.c | 309 ++++++++++++++++++++++++++++++++++++++++
+ src/grd-clipboard-dib.c | 345 ++++++++++++++++++++++++++++++++++++++++
  src/grd-clipboard-dib.h |  13 ++
- src/grd-clipboard-rdp.c | 116 +++++++++++----
+ src/grd-clipboard-rdp.c | 116 ++++++++++----
  src/meson.build         |   2 +
- 4 files changed, 412 insertions(+), 28 deletions(-)
+ 4 files changed, 448 insertions(+), 28 deletions(-)
  create mode 100644 src/grd-clipboard-dib.c
  create mode 100644 src/grd-clipboard-dib.h
 
 diff --git a/src/grd-clipboard-dib.c b/src/grd-clipboard-dib.c
 new file mode 100644
-index 0000000..1a9e005
+index 0000000..f30bbe1
 --- /dev/null
 +++ b/src/grd-clipboard-dib.c
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,345 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +
 +#include "grd-clipboard-dib.h"
@@ -197,7 +197,8 @@ index 0000000..1a9e005
 +  stride = ((uint64_t) info->width * info->bits + 31) / 32 * 4;
 +  pixel_bytes = stride * info->height;
 +  pixel_end = offset + pixel_bytes;
-+  if (pixel_end > size || (image_size && image_size != pixel_bytes))
++  /* biSizeImage may include padding or be over-reported; it must cover the pixels */
++  if (pixel_end > size || (image_size && image_size < pixel_bytes))
 +    return FALSE;
 +  if (header_size == 124)
 +    {
@@ -237,6 +238,43 @@ index 0000000..1a9e005
 +  return ((uint64_t) value * 255 + channel->max_value / 2) / channel->max_value;
 +}
 +
++static uint32_t
++read_pixel (const DibInfo *info,
++            const uint8_t *src)
++{
++  uint32_t pixel = read_le16 (src);
++
++  if (info->bits >= 24)
++    pixel |= (uint32_t) src[2] << 16;
++  if (info->bits == 32)
++    pixel |= (uint32_t) src[3] << 24;
++  return pixel;
++}
++
++/*
++ * Many Windows producers (GDI, screenshots) leave the fourth byte of 32-bit
++ * pixels at 0 even where it is declared as alpha. Like Windows itself, treat
++ * an image whose alpha is 0 everywhere as opaque instead of fully transparent.
++ */
++static gboolean
++has_any_alpha (const uint8_t *data,
++               const DibInfo *info)
++{
++  if (info->channels[3].mask == 0)
++    return FALSE;
++  for (uint32_t y = 0; y < info->height; y++)
++    {
++      const uint8_t *src = data + info->offset + (size_t) y * info->stride;
++
++      for (uint32_t x = 0; x < info->width; x++, src += info->bits / 8)
++        {
++          if (read_pixel (info, src) & info->channels[3].mask)
++            return TRUE;
++        }
++    }
++  return FALSE;
++}
++
 +static cairo_status_t
 +write_png (void                *user_data,
 +           const unsigned char *data,
@@ -265,6 +303,8 @@ index 0000000..1a9e005
 +  *output_size = 0;
 +  if (!parse_dib (data, size, &info))
 +    return NULL;
++  if (!has_any_alpha (data, &info))
++    info.channels[3].mask = 0;
 +  surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
 +                                         info.width, info.height);
 +  if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS)
@@ -282,13 +322,9 @@ index 0000000..1a9e005
 +
 +      for (uint32_t x = 0; x < info.width; x++, src += info.bits / 8)
 +        {
-+          uint32_t pixel = read_le16 (src);
++          uint32_t pixel = read_pixel (&info, src);
 +          uint32_t r, g, b, a;
 +
-+          if (info.bits >= 24)
-+            pixel |= (uint32_t) src[2] << 16;
-+          if (info.bits == 32)
-+            pixel |= (uint32_t) src[3] << 24;
 +          a = scale_channel (pixel, &info.channels[3]);
 +          r = (scale_channel (pixel, &info.channels[0]) * a + 127) / 255;
 +          g = (scale_channel (pixel, &info.channels[1]) * a + 127) / 255;
@@ -600,3 +636,6 @@ index d02b8bb..c551ed0 100644
      'grd-clipboard-rdp.c',
      'grd-clipboard-rdp.h',
      'grd-damage-detector-sw.c',
+-- 
+2.53.0
+

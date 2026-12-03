@@ -30,7 +30,7 @@ UPSTREAM=https://gitlab.gnome.org/GNOME/gnome-remote-desktop.git
 TAG=50.2
 TAG_COMMIT=60423c896a54e3eacb65bd93167e91c1ce5e648c
 TREE_ENCODER=094579dd225f7db88b129c1abf165ad5e5897332     # tree after patches/gnome-remote-desktop
-TREE_CLIPBOARD=85bde5189095da5b1b968234d0f03693c0167eb6   # tree after patches/clipboard on top
+TREE_CLIPBOARD=58f4d791debd7fbb292db3a845024f5982db1b01   # tree after patches/clipboard on top
 # Build dependencies of the reference build (Ubuntu 26.04 package names)
 # (build-essential, binutils and python3 are also used by deploy/install.sh: readelf/strings, meson-info.json)
 DEPS="build-essential binutils python3 git meson ninja-build pkg-config gcc glslc spirv-tools libcairo2-dev libdrm-dev libepoxy-dev libglib2.0-dev

@@ -79,6 +79,23 @@ class DIBTests(unittest.TestCase):
         struct.pack_into("<I", raw, 16, 0)
         self.assertEqual(self.decoded(bytes(raw)).getpixel((0, 0)), (255, 128, 0, 128))
 
+    def test_all_zero_alpha_is_opaque(self):
+        # GDI and screenshot DIBs leave the fourth byte at 0: must not become transparent.
+        image = Image.new("RGBA", (2, 1))
+        image.putdata([(255, 127, 0, 0), (10, 20, 30, 0)])
+        for compression in (0, 3):  # BI_RGB with sRGB colour space, BI_BITFIELDS with an alpha mask
+            with self.subTest(compression=compression):
+                raw = bytearray(dib_bytes(image, v5=True))
+                struct.pack_into("<I", raw, 16, compression)
+                output = self.decoded(bytes(raw))
+                self.assertEqual(output.getpixel((0, 0)), (255, 127, 0, 255))
+                self.assertEqual(output.getpixel((1, 0)), (10, 20, 30, 255))
+
+    def test_size_image_may_be_over_reported(self):
+        raw = bytearray(dib_bytes(Image.new("RGB", (3, 1), (1, 2, 3)), 24))
+        struct.pack_into("<I", raw, 20, 64)  # biSizeImage larger than the 12 pixel bytes
+        self.assertEqual(self.decoded(bytes(raw)).getpixel((0, 0)), (1, 2, 3, 255))
+
     def test_rgb_565_and_555(self):
         cases = [
             ((0xF800, 0x07E0, 0x001F), 0x07E0, (0, 255, 0, 255)),
