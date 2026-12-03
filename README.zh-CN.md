@@ -270,6 +270,8 @@ Mesa 26.0.x 在这条路径中存在 eventfd 泄漏，也可能偶尔在 GPU fen
 
 ## 已知限制
 
+参考机上的 FreeRDP 测试验证了 4K 硬件 AVC420 和双显示器硬件 AVC444v2。4K AVC444v2 辅助进程启动失败后会回退到 x264。参见[显示测试结果](benchmarks/validation/display/README.md)。
+
 - 目前只有 RX 6900 XT 参考配置完成过端到端验证。
 - 主机脚本和引导式安装程序仍是实验性的候选发布版。
 - 项目尚不是通用安装程序。

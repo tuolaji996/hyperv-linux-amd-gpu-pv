@@ -270,6 +270,8 @@ The [test guide](tests/README.md) lists the dependencies and every tier.
 
 ## Known limitations
 
+The reference FreeRDP tests confirmed 4K hardware AVC420 and two-monitor hardware AVC444v2. At 4K the AVC444v2 helper fell back to x264. See the [display results](benchmarks/validation/display/README.md).
+
 - Only the RX 6900 XT reference setup has been demonstrated end to end.
 - The host and guided installer scripts are experimental release candidates.
 - The project is not a universal installer.
