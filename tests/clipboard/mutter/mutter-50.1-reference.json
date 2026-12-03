@@ -1,0 +1,29 @@
+[
+  {
+    "case": "delay",
+    "read_seconds": 15.017,
+    "bytes_received": 0,
+    "failure_ack_seconds": null,
+    "late_write_error": "GDBus.Error:org.freedesktop.DBus.Error.Failed: Transfer serial 1 doesn't match any transfer request"
+  },
+  {
+    "case": "failure",
+    "read_seconds": 15.018,
+    "bytes_received": 0,
+    "failure_ack_seconds": 0.002,
+    "late_write_error": null
+  },
+  {
+    "case": "owner-stop",
+    "offered": [
+      "text/plain;charset=utf-8",
+      "image/png"
+    ],
+    "requested": [
+      "text/plain;charset=utf-8"
+    ],
+    "saved": [
+      "text/plain;charset=utf-8"
+    ]
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "ubuntu": {
+    "mesa_reported_version": "26.0.8-1ubuntu0.3",
+    "source": "Ubuntu distribution package",
+    "pictures": 10000,
+    "periodic_helper_restarts": 0,
+    "timeouts": 0,
+    "encode_errors": 0,
+    "sample_count": 270,
+    "proc_first_fds": 37,
+    "proc_last_fds": 10011,
+    "proc_max_fds": 10011,
+    "proc_first_rss_kib": 136808,
+    "proc_last_rss_kib": 137464,
+    "proc_max_rss_kib": 137464,
+    "helper_reported_max_fds": 9836
+  },
+  "26.1.8": {
+    "mesa_reported_version": "26.1.8",
+    "source": "Private Mesa stable release",
+    "pictures": 10000,
+    "periodic_helper_restarts": 0,
+    "timeouts": 0,
+    "encode_errors": 0,
+    "sample_count": 302,
+    "proc_first_fds": 18,
+    "proc_last_fds": 18,
+    "proc_max_fds": 19,
+    "proc_first_rss_kib": 81936,
+    "proc_last_rss_kib": 100588,
+    "proc_max_rss_kib": 100588,
+    "helper_reported_max_fds": 19
+  },
+  "main": {
+    "mesa_reported_version": "27.0.0-devel",
+    "source": "Private Mesa main 7d6057af6ae62711ec1d0f2fc895adc5e3857cd8",
+    "pictures": 10000,
+    "periodic_helper_restarts": 0,
+    "timeouts": 0,
+    "encode_errors": 0,
+    "sample_count": 243,
+    "proc_first_fds": 13,
+    "proc_last_fds": 13,
+    "proc_max_fds": 13,
+    "proc_first_rss_kib": 81936,
+    "proc_last_rss_kib": 81944,
+    "proc_max_rss_kib": 81944,
+    "helper_reported_max_fds": 13
+  }
+}

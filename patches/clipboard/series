@@ -8,3 +8,4 @@
 0008-clipboard-rdp-Wait-longer-for-the-content-of-client-.patch
 0009-clipboard-rdp-Limit-the-size-of-PNG-images-converted.patch
 0010-clipboard-rdp-Convert-16-bit-PNG-images-to-CF_DIB-as.patch
+0011-clipboard-rdp-Exchange-CF_DIBV5-and-synthesise-PNG.patch

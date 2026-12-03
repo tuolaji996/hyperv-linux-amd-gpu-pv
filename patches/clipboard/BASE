@@ -2,14 +2,14 @@ upstream: https://gitlab.gnome.org/GNOME/gnome-remote-desktop.git
 base: tag 50.2 (60423c896a54e3eacb65bd93167e91c1ce5e648c) + ../gnome-remote-desktop/series
 base tree: 28f22ae59f992d235a560865717bb11529f5f334
 
-series: 10 patches (series file), applied with `git am` in order on top of the encoder series.
+series: 11 patches (series file), applied with `git am` in order on top of the encoder series.
   0001        upstream commit 487778fc (MR !423), cherry-picked, author preserved
   0002        backport of upstream MR !455 (open at time of backport), author preserved
   0003        backport of upstream MR !440 (open at time of backport), author preserved
-  0004-0010   local clipboard fixes
+  0004-0011   local clipboard fixes
 
-result tree after 0010: aef855bb936b18a9e6fada237ec715de68fdf37f
-  (the tree of the deployed build; `git am` creates new commit ids, the
+result tree after 0011: b21f8adf186a989365d98f0856b4d2ed9a73742d
+  (the v1.0.0-rc.1 deployed build had 21ebba904767 after 0010; `git am` creates new commit ids, the
    `From <sha>` lines in the patch files are the original development commits)
 
 The series only touches clipboard/session code; it can be left out (or reverted) independently

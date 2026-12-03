@@ -61,6 +61,8 @@ OpenGL application works or that any professional application certification appl
 
 ## Report your configuration
 
+Include audio playback results, the client and codec, and whether playback was audible.
+
 Results from other GPUs, drivers, Windows builds, guests and clients are very welcome, including
 failures. Use the compatibility report issue template and attach:
 

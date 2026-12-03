@@ -10,7 +10,7 @@ series: 17 patches (series file), applied with `git am` in order.
   0017        runtime data directory for deployment snapshots
 
 result tree after 0017: 28f22ae59f992d235a560865717bb11529f5f334
-  (the tree of the deployed build; `git am` creates new commit ids, the
+  (the v1.0.0-rc.1 deployed build had 094579dd225f after 0016; `git am` creates new commit ids, the
    `From <sha>` lines in the patch files are the original development commits)
 
 The clipboard series in ../clipboard/ applies on top of this result.

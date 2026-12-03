@@ -1,0 +1,63 @@
+{
+  "surface": [
+    3840,
+    2160
+  ],
+  "negotiated_codec": "AVC444v2",
+  "motion_seconds": 6,
+  "frames_during_motion": 82,
+  "delivered_motion_fps": 13.67,
+  "init_failures": 2,
+  "hardware_pictures": 0,
+  "picture_encode_latency": {
+    "x264": {
+      "pictures": 165,
+      "median_ms": 21.75,
+      "p95_ms": 67.0,
+      "p99_ms": 80.0
+    }
+  },
+  "helper_samples": {
+    "peak_rss_kib": 142968,
+    "min_fds": 7,
+    "max_fds": 11
+  },
+  "psnr_db": {
+    "whole screen": {
+      "y": 44.0,
+      "cb": 42.3,
+      "cr": 42.6,
+      "chroma_over_16_percent": 0.58
+    },
+    "coloured text swatches": {
+      "y": 38.5,
+      "cb": 34.8,
+      "cr": 35.2,
+      "chroma_over_16_percent": 3.12
+    },
+    "gradients": {
+      "y": 41.2,
+      "cb": 38.9,
+      "cr": 41.1,
+      "chroma_over_16_percent": 1.07
+    },
+    "1-px chroma patterns": {
+      "y": 41.8,
+      "cb": 40.8,
+      "cr": 39.9,
+      "chroma_over_16_percent": 0.15
+    },
+    "terminal text": {
+      "y": 46.3,
+      "cb": 40.9,
+      "cr": 41.5,
+      "chroma_over_16_percent": 0.83
+    },
+    "code (syntax colours)": {
+      "y": 43.8,
+      "cb": 41.4,
+      "cr": 41.2,
+      "chroma_over_16_percent": 0.76
+    }
+  }
+}
