@@ -1,42 +1,62 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# snapshot-selfcontained.sh [snapshot dir] : proves the snapshot does not need the development tree at run time
-# (GPUPV_DEV_DIR, default ~/gpupv-bench, the reference machine's layout). Hides it behind an empty tmpfs in a private user+mount namespace, then runs ldd, --version and
-# the GRD_DATA_DIR link (snapshot MANIFEST grd_data_dir=) inside the tmpfs, the daemon itself (isolate-grd.sh: private bus, fake mutter, private XDG dirs) on port 3393, probes it with
-# gpupv-ctl's RDP probe and inspects /proc/<pid>/maps and fds. Kills only the processes it started.
-set -u
-SNAP=$(readlink -f "${1:-$HOME/.local/lib/gpupv/current}")
-K=$(dirname "$(readlink -f "$0")")
-if ss -Hltn "sport = :3393" | grep -q .; then echo "port 3393 is busy (stop the gpupv-test-* units first)" >&2; exit 1; fi
-W=$(mktemp -d "${TMPDIR:-/tmp}/gpss.XXXX")   # short path: unix sockets
-DEV=${GPUPV_DEV_DIR:-$HOME/gpupv-bench}   # development tree the snapshot must not need (hidden below)
-[ -d "$DEV" ] || { echo "GPUPV_DEV_DIR $DEV does not exist" >&2; exit 1; }
-cp "$K/isolate-grd.sh" "$K/mock-mutter.py" "$K/../gpupv-ctl" "$W/"
-cat > "$W/inner.sh" <<IN
-#!/bin/bash
-D=$SNAP/bin/gnome-remote-desktop-daemon
-mount -t tmpfs none $DEV || exit 1
-echo "$DEV hidden: \$(ls -A $DEV | wc -l) entries visible"
-DDIR=\$(sed -n 's/^grd_data_dir=//p' $SNAP/MANIFEST)
-if [ -n "\$DDIR" ]; then
-  case \$DDIR in $DEV/*) mkdir -p "\$(dirname "\$DDIR")"; ln -s $SNAP/share/gnome-remote-desktop "\$DDIR";; esac
-  echo "compiled-in GRD_DATA_DIR \$DDIR (in binary: \$(grep -c "\$DDIR" \$D 2>/dev/null; strings $SNAP/bin/gnome-remote-desktop-daemon | grep -c "^\$DDIR/shaders\\\$") x shader dir)"
-  echo "  -> \$(readlink "\$DDIR")   (link created inside the tmpfs exactly as install.sh creates it)"
-  for f in shaders/grd-avc-dual-view_opt.spv grd-cuda-avc-utils_30.ptx grd-cuda-damage-utils_30.ptx grd.conf; do
-    printf '  %-36s -> %s  same as stock /usr/share copy: %s\n' "\$f" "\$(readlink -f "\$DDIR/\$f")" "\$(cmp -s "\$DDIR/\$f" /usr/share/gnome-remote-desktop/\$f && echo yes || echo NO)"
+# GPUPV_DEV_DIR=/path/to/build-and-prefix snapshot-selfcontained.sh /path/to/snapshot
+# Hide the development tree in a private namespace and start the installed daemon.
+set -euo pipefail
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+if [[ ${1:-} == --inside ]]; then
+  snap=$2
+  dev=$3
+  daemon=$snap/bin/gnome-remote-desktop-daemon
+  [[ -z $(ls -A -- "$dev") ]] || die "Development tree is visible"
+  for binary in "$daemon" "$snap/helper/grd-vaenc-next"; do
+    links=$(ldd "$binary")
+    if [[ $links == *'not found'* || $links == *"$dev/"* ]]; then
+      die "Unresolved or build-tree library in $binary"
+    fi
   done
+  "$daemon" --version
+
+  export GPUPV_GRD_DATA_DIR=$snap/share/gnome-remote-desktop
+  export GPUPV_ISO_DIR=$4/iso GPUPV_ISO_GALLIUM=llvmpipe
+  export GIO_USE_VFS=local
+  kit=$5
+  "$kit/isolate-grd.sh" "$daemon" --headless --rdp-port 3393 > "$4/daemon.log" 2>&1 &
+  runner=$!
+  for ((i=0; i<40; i++)); do
+    kill -0 "$runner" 2>/dev/null || die "Snapshot daemon stopped before it could listen"
+    if [[ -n $(ss -Hltn 'sport = :3393') ]]; then
+      "$kit/../gpupv-ctl" probe 3393
+      exit 0
+    fi
+    sleep 0.5
+  done
+  die "Snapshot daemon did not listen on isolated port 3393"
 fi
-echo "ldd: \$(ldd \$D | grep -c '$HOME') libs from \\\$HOME, \$(ldd \$D | grep -c 'not found') not found"
-echo "--version: \$(\$D --version)"
-GPUPV_ISO_DIR=$W/iso $W/isolate-grd.sh \$D --headless --rdp-port 3393 > $W/daemon.log 2>&1 &
-R=\$!
-for i in \$(seq 20); do sleep 0.5; P=\$(pgrep -f "^\$D" | head -1); [ -n "\$P" ] && ss -Hltn 'sport = :3393' | grep -q . && break; done
-echo "daemon pid \$P (\$(readlink /proc/\$P/exe))"; ss -Hltnp 'sport = :3393'
-echo "maps under $DEV: \$(grep -c "$DEV" /proc/\$P/maps)   open fds under $DEV: \$(ls -l /proc/\$P/fd | grep -c "$DEV")"
-echo "probe: \$($W/gpupv-ctl probe 3393)"
-kill \$P; sleep 1; kill \$R 2>/dev/null; wait
-IN
-chmod +x "$W/inner.sh"
-timeout 60 unshare -Urm "$W/inner.sh"; rc=$?
-grep -E 'RDP server|Message' "$W/daemon.log" | head -5
-rm -rf "$W"; exit $rc
+
+[[ $# == 1 ]] || die "Usage: GPUPV_DEV_DIR=/path/to/build-and-prefix $0 /path/to/snapshot"
+snapshot=$(realpath -e -- "$1")
+development=$(realpath -e -- "${GPUPV_DEV_DIR:?set GPUPV_DEV_DIR to a directory containing both the build tree and the compiled-in data directory}")
+case $development in /|/tmp|/var|/usr|/run|/home|"$HOME") die "Select a dedicated development directory" ;; esac
+[[ -d $development && $snapshot != "$development" && $snapshot != "$development/"* ]] ||
+  die "The snapshot must be outside GPUPV_DEV_DIR"
+manifest=$snapshot/MANIFEST
+grep -qx 'grd_data_relocatable=1' "$manifest" || die "Snapshot lacks runtime data directory support"
+data_dir=$(sed -n 's/^grd_data_dir=//p' "$manifest")
+build_dir=$(sed -n 's/^build_dir=//p' "$manifest")
+[[ $data_dir == "$development/"* && $build_dir == "$development/"* ]] ||
+  die "GPUPV_DEV_DIR must contain the recorded build and compiled-in data paths"
+test -r "$snapshot/share/gnome-remote-desktop/shaders/grd-avc-dual-view_opt.spv"
+
+kit=$(dirname "$(realpath -e -- "$0")")
+work=$(mktemp -d /tmp/gpupv-snapshot.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+if ! timeout 60 bwrap --die-with-parent --unshare-pid --unshare-net --dev-bind / / \
+    --proc /proc --tmpfs "$development" -- "$kit/snapshot-selfcontained.sh" \
+    --inside "$snapshot" "$development" "$work" "$kit"; then
+  [[ ! -f $work/daemon.log ]] || tail -25 "$work/daemon.log" >&2
+  exit 1
+fi
+printf '%s\n' 'Snapshot served the RDP probe with the build and compiled-in data paths hidden.'

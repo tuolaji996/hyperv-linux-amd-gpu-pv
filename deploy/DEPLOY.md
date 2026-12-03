@@ -11,7 +11,7 @@ line of `scripts/build-grd.sh`) and `<helper dir>` the helper directory (`helper
 
 | File | Purpose |
 |---|---|
-| `install.sh` | idempotent. Copies a self-contained snapshot to `~/.local/lib/gpupv/<version>/`, switches `current` atomically, links the build's compiled-in data dir to the snapshot if needed, installs `gpupv-ctl` and `gpupv-auto-rollback.service`. Restarts nothing. |
+| `install.sh` | Idempotent. Copies the build to `~/.local/lib/gpupv/<version>/`, switches `current` atomically, installs `gpupv-ctl` and `gpupv-auto-rollback.service`. Restarts nothing. |
 | `gpupv-ctl` | `status`, `avc444`, `avc420`, `software`, `rollback`, `logs`, `help`. Advanced: `test-rollback`, `install-units`, `probe [port]`; `port-check` is used internally. |
 | `gpupv-preflight` | `ExecStartPre=` of the drop-in. It lives inside the snapshot. |
 | `apparmor/gpupv-helper` | optional AppArmor profile for `helper-ns.sh`. Not needed with `helper-bwrap.sh`. |
@@ -72,16 +72,14 @@ What `install.sh` does:
   meson-install layout), `share/ref/` (the gschema for the key comparison).
 - **Verifies the staged copy:** `ldd` resolves everything and nothing from `$HOME`; `--version` and `--help`
   work; the binary contains `GRD_AVC_HW_HELPER`; its GSettings keys equal the system schema.
-- **Writes a MANIFEST** (version, content hash, wrappers, `grd_data_dir`, sha256 sums).
+- **Writes a MANIFEST** (version, content hash, wrappers, compiled-in data directory, relocation support, SHA-256 sums).
 - **Swaps the version in:** files read-only, staging dir renamed to `<version>`, `current` swapped by rename,
   the old target kept as `previous`. The 4 newest versions are kept.
-- **Links the compiled-in data dir if needed.** grd has no run-time override for its data and shader dirs
-  (`#define`s from meson's `config.h`). `install.sh` reads `GRD_DATA_DIR` from `<build dir>/config.h` (falling
-  back to `strings`) and checks that the string is in the binary. If that directory does not exist and lies
-  under `$HOME`, it is created as a symlink to `~/.local/lib/gpupv/current/share/gnome-remote-desktop`, so it
-  follows snapshot switches; an existing directory or foreign symlink is never replaced. The shader must
-  resolve to the snapshot's copy, because grd calls `g_error()` if it is missing once EGL initialises. With
-  `scripts/build-grd.sh --prefix DIR` and `DIR` kept in place, no link is needed.
+- **Uses the packaged shader and CUDA data.** For a build that supports data relocation, `gpupv-ctl`
+  sets `GPUPV_GRD_DATA_DIR` to `~/.local/lib/gpupv/current/share/gnome-remote-desktop` in its service
+  environment. The daemon uses the original Meson paths when no absolute override is present.
+  For legacy builds the installer still links a missing compiled-in data path under `$HOME` to
+  the snapshot. It preserves existing directories and foreign symlinks.
 - **Installs `~/.local/bin/gpupv-ctl`** (atomic replace) and `gpupv-auto-rollback.service`.
 
 A daemon built against a sysroot of extracted `-dev` packages carries an unused RUNPATH into that sysroot;
@@ -91,6 +89,27 @@ install.sh prints a note and verifies that all libraries resolve to system paths
 keeps its binary until then; gpupv-ctl sees the changed `GPUPV_SNAPSHOT` (or wrapper) in the generated config
 and restarts. **Return to an older snapshot:** `install.sh --list`, `install.sh --activate <version>`, then
 `gpupv-ctl <mode>`.
+
+### Portable archive staging
+
+Use Python 3.14 from Ubuntu 26.04 and a snapshot built with runtime data relocation.
+
+```bash
+deploy/gpupv-install pack "$HOME/.local/lib/gpupv/current" 1.1-test gpupv-1.1-test.tar.zst
+deploy/gpupv-install verify gpupv-1.1-test.tar.zst
+deploy/gpupv-install stage gpupv-1.1-test.tar.zst ./gpupv-staged
+```
+
+The archive contains the snapshot payload, controller, unit templates and
+the staging script. Its versioned manifest lists every payload file by
+SHA-256. The verifier checks integrity against the manifest. Obtain an
+archive from a source you trust. Proprietary GPU files, local driver paths
+and host configuration stay on the source machine.
+
+Staging writes the verified files under the new directory you name.
+Archive-to-service installation, upgrade with rollback, uninstall, and
+acceptance on a second VM are still pending. Use the source installer above
+for current service deployment.
 
 ## 2. Switching modes (first deployment)
 
@@ -226,7 +245,7 @@ Never remove `50-no-d3d12.conf`. See also [`docs/rollback.md`](../docs/rollback.
 |---|---|
 | `~/.local/bin/gpupv-ctl` | install.sh |
 | `~/.local/lib/gpupv/<version>/` (bin, helper, libexec, share, MANIFEST), `current`, `previous` | install.sh |
-| `<compiled-in GRD_DATA_DIR>` → `~/.local/lib/gpupv/current/share/gnome-remote-desktop` (symlink; missing parent dirs created as plain dirs) | install.sh, only while that compiled-in path does not exist and lies under `$HOME` |
+| `<compiled-in GRD_DATA_DIR>` → `~/.local/lib/gpupv/current/share/gnome-remote-desktop` (legacy symlink) | install.sh, for builds without runtime relocation when that path is missing and lies under `$HOME` |
 | `~/.config/systemd/user/gpupv-auto-rollback.service` | install.sh / first mode switch |
 | `~/.config/gpupv/encoder.conf` | first mode switch |
 | `~/.config/systemd/user/gnome-remote-desktop-headless.service.d/60-gpupv.conf` | only while a custom mode is active; removed by rollback |
@@ -287,7 +306,7 @@ proved:
 | 07 | `env -i`; no user manager (exit 2); colour only on a TTY; CLI errors; port-check boot window (short wait vs. extended wait) |
 | 08 | real daemons: avc444 with the real `helper-bwrap.sh` passing the service-context test, the real snapshot passing all health checks (HYBRID/TLS 1.3 probe), software, avc420, rollback |
 | 09 | install.sh: second run with identical inputs reuses the version; snapshot tree; MANIFEST; input errors |
-| 10 | snapshot self-contained with the development tree hidden; compiled-in `GRD_DATA_DIR` link resolves to the snapshot's shader and ptx (byte-identical to stock) and grd.conf (differs from stock by design: build-prefix paths, used only by the system daemon); the daemon serves the probe |
+| 10 | `GPUPV_DEV_DIR=/path/to/build-and-prefix deploy/tests/snapshot-selfcontained.sh /path/to/snapshot` hides the build and compiled-in data paths in a private mount namespace, checks runtime dependencies, and probes GRD on port 3393 in a private network namespace. The probe verifies RDP negotiation and TLS. |
 | 11-teardown, 99-live-pid-check | all test units and dirs removed; the real unit's MainPID unchanged before and after the run |
 
 Expected non-zero results in the transcripts: in 02 a deliberately broken bwrap wrapper; in 04 the deliberately

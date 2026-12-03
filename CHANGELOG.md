@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
   AVC444v2 warm-up failure and measured x264 fallback at 3840×2160.
 - Added native-client procedures for visual checks, clipboard, input-to-photon latency and RDP playback diagnosis.
 - Exchange CF_DIBV5 with explicit alpha and synthesize Linux PNG from DIB-only client clipboard offers.
+- Relocatable data directory: a freshly built daemon reads its Vulkan shaders and CUDA PTX files from the
+  snapshot named in the service environment (`GPUPV_GRD_DATA_DIR`). Not yet exercised end to end: the
+  sandboxed test could not initialise EGL, so shader and CUDA loading from the snapshot are unverified.
+- Add local portable archive packaging, checksum verification and staging.
 
 ## [1.0.0-rc.1] — 2026-11-29 (release candidate / technical preview)
 
