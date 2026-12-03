@@ -52,9 +52,12 @@ ninja -C "$build" install
 
 Use `encoder/helper/tools/mkplan.py fixed 1 10000 0` with the same
 1080p source pairs for every driver. The standalone protocol driver
-expects pre-generated `pairs_1080.bin`; use the local fixture or
-generate the same static, scrolling, and box source sequence and
-keep it fixed. Check the resulting sample's loaded path locally.
+expects pre-generated `pairs_1080.bin` (not in the repository: generate the
+static, scrolling, and box source sequence once with the helper tools and keep
+it fixed for every driver). Check the resulting sample's loaded path locally.
+
+`$GPUPV_HELPER_WRAPPER` is the helper wrapper of the work tree, e.g.
+`$GPUPV_WORK/helper-next/helper-bwrap.sh` (see `tests/README.md`).
 
 ```bash
 env LIBVA_DRIVERS_PATH="$prefix/lib/x86_64-linux-gnu/dri" \
