@@ -12,7 +12,8 @@
 #   --work DIR        work directory for the source checkout and the build dir (default: ./grd-work)
 #   --src DIR         use an existing upstream clone instead of cloning (it must contain tag 50.2; a new
 #                     branch is created, the working tree must be clean)
-#   --no-clipboard    apply only the encoder series (patches/gnome-remote-desktop), not patches/clipboard
+#   --no-clipboard    omit clipboard fixes, keep the headless logon notification
+#   --native-audio    apply the experimental mstsc audio patch after the selected series
 #   --jobs N          ninja -j N (default: ninja's default)
 #   --sysroot DIR     extracted -dev packages to build against when they are not installed system-wide
 #                     (the reference build did this, see scripts/README.md); default: none (system headers)
@@ -42,16 +43,17 @@ ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 die() { echo "build-grd.sh: ERROR: $1" >&2; exit "${2:-1}"; }
 say() { echo "build-grd.sh: $*"; }
 
-PREFIX="" WORK=$PWD/grd-work SRC="" CLIP=1 JOBS="" SYSROOT=""
+PREFIX="" WORK=$PWD/grd-work SRC="" CLIP=1 AUDIO=0 JOBS="" SYSROOT=""
 while [ $# -gt 0 ]; do
   case $1 in
     --prefix) PREFIX=${2:?}; shift 2 ;;
     --work) WORK=${2:?}; shift 2 ;;
     --src) SRC=${2:?}; shift 2 ;;
     --no-clipboard) CLIP=0; shift ;;
+    --native-audio) AUDIO=1; shift ;;
     --jobs) JOBS=${2:?}; shift 2 ;;
     --sysroot) SYSROOT=${2:?}; shift 2 ;;
-    --print-deps) echo $DEPS; exit 0 ;;
+    --print-deps) echo "${DEPS//$'\n'/ }"; exit 0 ;;
     -h|--help) sed -n '5,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument $1 (see --help)" ;;
   esac
@@ -109,6 +111,21 @@ am "$ROOT/patches/gnome-remote-desktop"
 if [ "$CLIP" = 1 ]; then
   am "$ROOT/patches/clipboard"
   [ "$(git -C "$SRC" rev-parse 'HEAD^{tree}')" = "$TREE_CLIPBOARD" ] || die "tree after the clipboard series differs from $TREE_CLIPBOARD" 3
+fi
+# Headless sign-in is independent of the optional audio and clipboard changes.
+apply_rdp_series() {
+  local name=$1 expected
+  if [ "$CLIP" = 1 ]; then
+    expected=$(sed -n 's/^result tree after [0-9]*: *//p' "$ROOT/patches/$name/BASE")
+  else
+    expected=$(sed -n 's/^without clipboard result: *//p' "$ROOT/patches/$name/BASE")
+  fi
+  am "$ROOT/patches/$name"
+  [ "$(git -C "$SRC" rev-parse 'HEAD^{tree}')" = "$expected" ] || die "unexpected tree after $name" 3
+}
+apply_rdp_series logon
+if [ "$AUDIO" = 1 ]; then
+  apply_rdp_series audio
 fi
 say "source $SRC branch $BR, tree $(git -C "$SRC" rev-parse --short 'HEAD^{tree}') (verified)"
 

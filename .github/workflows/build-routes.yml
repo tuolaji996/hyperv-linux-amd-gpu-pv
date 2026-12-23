@@ -65,12 +65,14 @@ jobs:
           set -euo pipefail
           repo=$1 route=$2
           cd /home/builder
-          options=()
+          options=() grd_options=()
+          # Exercise the optional audio code in addition to the default build.
+          if [[ $route == sysroot-mixed ]]; then grd_options+=(--native-audio); fi
           if [[ $route == sysroot* ]]; then
             "$repo/scripts/make-sysroot.sh" --out "$PWD/sysroot"
             options+=(--sysroot "$PWD/sysroot")
           fi
-          "$repo/scripts/build-grd.sh" --prefix "$PWD/grd" --work "$PWD/source" "${options[@]}"
+          "$repo/scripts/build-grd.sh" --prefix "$PWD/grd" --work "$PWD/source" "${options[@]}" "${grd_options[@]}"
           "$repo/scripts/build-helper.sh" --out "$PWD/helper" "${options[@]}"
           if [[ $route == sysroot* ]]; then mv sysroot sysroot-offline; fi
           for binary in grd/libexec/gnome-remote-desktop-daemon helper/grd-vaenc-next; do

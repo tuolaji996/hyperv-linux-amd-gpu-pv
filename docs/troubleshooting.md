@@ -294,9 +294,34 @@ Expected: the Mesa/AMD encode path leaks about one eventfd per encoded picture. 
 replaces the helper with a fresh one at 100,000 pictures (default recycle threshold in the patches). `gpupv-ctl status` shows the current count. Not fixed
 upstream; see [Known limitations](known-limitations.md).
 
+## Windows keeps prompting for the RDP password
+
+RC2 sends a [plain logon notification](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/3061e2df-ae7c-41fe-8743-650a9cb70365)
+after a successful credential-based connection to the headless desktop.
+It carries no password. Authentication, Windows storage policy, Kerberos,
+remote login and handover are unchanged.
+
+1. Rebuild and deploy the daemon. Updating the checkout alone leaves the running service unchanged.
+2. On a trusted Windows PC, use the same destination and username for both attempts.
+   Enable **Remember my credentials**, sign in and wait for the desktop.
+3. Disconnect without signing out and open the same connection again.
+   The reference mstsc client reconnected without a second password prompt.
+4. Check the server log for `Sent plain logon notification`. If Windows still prompts,
+   check the matching entry in Windows Credential Manager and your organization's
+   [credential delegation policy](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-credssp).
+   Keep passwords out of connection files and bug reports.
+
 ## RDP audio is silent on the client
 
-Select playback on the client and verify that the RDP sink and capture stream
+While playing sound in the guest, run `ms-settings:apps-volume` on Windows.
+Check the output device and app volume for **Remote Desktop Connection**.
+An unmuted app set to 0% was silent even with an active audio meter.
+
+In mstsc select **Local Resources → Remote audio → Settings → Play on this computer**.
+For microphone input, also select **Record from this computer**, allow redirection
+and reconnect. Check for `grd_remote_audio_source` in `wpctl status -n`.
+
+Verify that the RDP sink and capture stream
 are active and unmuted in the guest. Compare the advertised codec, chosen
 codec and client wave confirmations while playing a test tone. Follow the
 [isolated audio procedure](validation/rdp-audio.md) to compare mstsc and FreeRDP

@@ -1,9 +1,55 @@
 # RDP playback diagnosis
 
-The reference report records silent playback in Windows mstsc with both AAC
-and PCM while the daemon sends traffic. The client-side rendering stage and
-the effect of PipeWire's wrong-context warning remain open. See
-[issue #21](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/21) (this project's tracker; nothing has been reported upstream yet).
+[Issue #21](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/issues/21)
+describes silent mstsc playback with both AAC and PCM while the daemon sends traffic.
+Check the client volume and server routing separately.
+
+## Check the Windows mixer first
+
+While audio plays on the remote desktop, open `ms-settings:apps-volume`
+on the Windows PC. Check the output device and the volume for **Remote
+Desktop Connection**. If the app shows zero, raise it gradually.
+
+In a separate Windows test with the optional build, the active mstsc session
+was unmuted but its volume read 0%. Its peak meter received signal in all
+200 samples while the headset mix stayed silent. Raising just the app volume
+restored audible YouTube playback. Microphone forwarding worked during an earlier native test.
+It was absent on later connections, so verify recording redirection on each profile.
+This test does not establish whether the stock build needs changes or
+whether the original issue has the same cause.
+
+## Optional native audio test
+
+Build with `scripts/build-grd.sh --native-audio` and the usual build arguments.
+The default build keeps upstream audio behavior. This test uses native RDP only. In mstsc, enable
+**Play on this computer** and **Record from this computer** and reconnect. Use
+`wpctl status -n` to verify that `grd_remote_audio_source` is present. Confirm
+that the RDP playback stream receives both sink monitor channels even when
+another source appears. Never use a microphone monitor as a substitute for
+speaker output.
+
+Windows clients that join rdpsnd use the static channel and prefer 44.1 kHz
+stereo PCM (about 1.41 Mbit/s before framing). Set `GRD_RDP_AUDIO_COMPAT=0`
+on the test daemon to retain the normal transport and codec preferences,
+or `1` to exercise the Windows choices with FreeRDP. Check the first wave
+send result and the first confirmation separately. Neither proves audible
+output. Check the Windows mixer and ask the listener to confirm playback.
+
+With a null sink, compare the amplitude of the same PCM test tone at 100%
+and 52% volume. For a sink whose monitor applies channel gain, the ratio
+should be close to 0.52 cubed, not its square. Repeat after more than five
+seconds of silence and verify playback resumes without a PipeWire context
+warning. Check mic input separately with a different generated tone on an
+isolated client. No recording of user speech is required.
+
+### Isolated results
+
+A FreeRDP test used a separate PipeWire server at each end, a 547 Hz playback
+tone and a 931 Hz microphone tone. At 52% sink volume, a 6000-peak test tone
+produced a decoded peak of 118 before the monitor gain fix and 844 after it.
+When a microphone appeared during playback the patched stream stayed on the
+sink monitor. PCM resumed after 6.5 seconds of silence. This test used generated
+signals and does not measure hardware latency or prove a Windows client is audible.
 
 ## Compare clients and daemons
 

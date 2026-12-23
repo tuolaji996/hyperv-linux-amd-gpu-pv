@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] — 2026-12-23 (release candidate)
+
+- Notify Windows of a successful credential-based headless sign-in. The tested mstsc client reused saved credentials on reconnect.
+- Add opt-in `--native-audio` for RDP sink routing, monitor gain and Windows PCM testing. See [validation](docs/validation/rdp-audio.md).
+
 - Encoder patch 0018: the hardware helper runs in its own process group, which is killed as a whole, so a
   wrapper or helper that forks leaves nothing behind (fault F6a2).
 - `gpupv-ctl` drop-in: `KillMode=mixed`, so a service stop no longer races the helper and is not counted as a
