@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import sys,re
 ts=[]
 for l in open(sys.argv[1],errors='ignore'):

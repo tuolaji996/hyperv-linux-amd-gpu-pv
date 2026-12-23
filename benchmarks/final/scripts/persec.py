@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """persec.py <run dir> : per-second table (persec.tsv) for a bench.sh run: helper pictures/s (fd growth = 1 eventfd per
 picture, known behaviour), client frames/s (RecvEndFramePdu), CPU per role, live daemon CPU, CPU PSI some %.
 Last line = run summary."""

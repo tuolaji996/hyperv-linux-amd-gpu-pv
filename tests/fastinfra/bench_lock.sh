@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # bench_lock.sh <command...> : run a benchmark / the 30-min soak with exclusive machine access.
 # 1) preflight.sh must pass (no other test load), 2) creates $GPUPV_WORK/BENCH_RUNNING (owner, pid, command,
 # start time) - the clipboard harness (clipfix/harness/matrix.py) and fastinfra/batch_fast.sh stop before their

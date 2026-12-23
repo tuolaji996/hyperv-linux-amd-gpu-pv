@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # final-accept copy of next-tests/fault/fpix.sh: only the output directory changed (final-accept/runs/<label>).
 # Fault-injection variant of pix/pixtest.sh (copy; original untouched). Port 3391, private sessions only.
 # usage: fpix.sh <label>   (output in $OUT/runs/<label>/)

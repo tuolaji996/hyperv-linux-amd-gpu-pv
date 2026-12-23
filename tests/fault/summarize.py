@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """summarize.py <run dir> [motion s]: one-run summary of an fpix.sh / frdp.sh run.
 Times: t_page = page loaded (motion start), 'f+' = relative to the first fault, 'm+' = relative to motion end."""
 import datetime, glob, os, re, sys

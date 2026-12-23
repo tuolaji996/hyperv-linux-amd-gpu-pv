@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Like batch.sh, but every run executes in the systemd user manager's context (svc-run.sh: unconfined,
 # live-session variables removed), CPU-rendered server shell, helper-bwrap.sh. Records the daemon's
 # environment (display/bus variables) and the AppArmor labels of daemon and helpers.

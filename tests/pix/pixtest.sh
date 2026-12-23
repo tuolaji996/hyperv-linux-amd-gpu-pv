@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Pixel-correctness test (isolated, port 3391). Two private sessions:
 #   server side: GPU (d3d12) headless desktop + the remote desktop service under test + Chrome kiosk on testpage.html
 #   client side: plain (CPU) headless desktop showing the H.264-capable FreeRDP client fullscreen at 1:1

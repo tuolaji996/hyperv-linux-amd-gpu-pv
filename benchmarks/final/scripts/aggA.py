@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """aggA.py [prefix] : per-run table + mean [min..max] per config x resolution from runs/A_*/metrics.json"""
 import glob, json, os, re, sys
 FA = os.path.dirname(os.path.abspath(__file__)); pre = sys.argv[1] if len(sys.argv) > 1 else 'A_'

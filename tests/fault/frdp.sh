@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # frdp.sh: copy of ../rdp4.sh for the fault campaign: output in results/next/fault/runs/<label>/, process monitor,
 # FAULT_SCRIPT=<path> (run as <path> <daemon pid> <out dir>) instead of the pkill based FAULT schedule.
 # Isolated end-to-end RDP benchmark on port 3391 (never touches the live service on 3389).

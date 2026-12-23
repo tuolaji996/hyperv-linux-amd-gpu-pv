@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 set -euo pipefail
 guard=$(realpath "$(dirname "$0")/test-env.sh")
 scratch=${1:?scratch directory required}

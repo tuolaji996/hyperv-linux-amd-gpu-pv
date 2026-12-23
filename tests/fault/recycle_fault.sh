@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # recycle_fault.sh <daemon pid> <out dir> : F7b/c. Waits for the first recycle point (a second helper child of the
 # test daemon appears = pending helper spawned for recycling), then SIGSTOPs WHICH=old (the helper still encoding)
 # or WHICH=new (the pending one, DELAY s after it appeared; default 0 = before it is ready).

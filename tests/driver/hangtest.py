@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """hangtest.py <n> <label> <out ext> [extra encoder args...] : repeated 1080p hw H.264 encodes; counts hangs."""
 import os, subprocess, sys, time
 B=os.environ['GPUPV_WORK']  # reference layout: private FFmpeg build in $GPUPV_WORK/ff/root; W='/dev/shm/gpupv-enc'

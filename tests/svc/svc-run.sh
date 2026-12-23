@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Runs a command in the systemd user manager's context (as the live gnome-remote-desktop service:
 # no interactive-shell AppArmor label), with every variable that could reach the live desktop or the live
 # session bus removed. usage: svc-run.sh <cmd> [args]

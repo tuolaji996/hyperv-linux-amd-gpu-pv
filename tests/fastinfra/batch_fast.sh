@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # batch_fast.sh <specfile> : like next-tests/fault/batch.sh (each line "LABEL VAR=value ..." -> fpix_fast.sh LABEL),
 # but: uses fpix_fast.sh (readiness polling), honours INST/PORT/FAST/OUTROOT from the caller's env, stops before a
 # run if $GPUPV_WORK/BENCH_RUNNING exists (exclusive benchmark in progress) or STOP_BATCH exists, logs the wall

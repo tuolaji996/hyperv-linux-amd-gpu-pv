@@ -346,4 +346,10 @@ v1.1 计划扩大验证范围，加入原生剪贴板测试，覆盖更多 GPU �
 
 ## 许可证
 
-项目采用 **GPL-2.0-or-later** 许可证。由 Mirage 派生的主机和虚拟机配置文件采用 **GPL-2.0-only**。仓库只包含源代码，不包含 AMD 或微软的专有驱动文件。详见 [LICENSE](LICENSE)、[LICENSES/](LICENSES/) 和 [NOTICE](NOTICE)。
+本仓库使用多种许可证。独立原创部分采用 [MITNC-1.0](LICENSE)，不向 Anthropic 及第 2 条定义的其他被排除方授予许可。
+GNOME 补丁、编码器及相关构建和部署文件保留 **GPL-2.0-or-later**，源自 Mirage 的文件保留 **GPL-2.0-only**。
+各路径适用的条款见 [NOTICE](NOTICE)，GPL 全文见 [LICENSES/](LICENSES/)。已发布版本保留原有许可。
+
+我们[建议贡献者避免使用 Claude](CONTRIBUTING.md#request-to-contributors)。此建议完全自愿。
+MITNC 第 2(c) 条保留独立用户选择工具的权利。GPL 组件没有附加限制。
+仓库不包含 AMD 或微软的专有驱动文件。

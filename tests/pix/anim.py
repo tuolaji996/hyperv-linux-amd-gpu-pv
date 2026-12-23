@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import gi, math, time
 gi.require_version('Gtk','4.0'); gi.require_version('Gdk','4.0'); gi.require_version('Graphene','1.0')
 from gi.repository import Gtk, Gdk, Graphene

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """shot.py <out prefix> <times,comma separated seconds from now> : screenshots of the current (private) session's
 monitor through Mutter ScreenCast, without cursor. Writes <prefix>-<i>.png, one per requested time.
 A fresh stream is opened per shot (Mutter sends the current frame when a stream starts)."""

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # wait_pid.sh <pid> [<pid>...] : wait until all given PIDs have exited (no signals, poll 5 s).
 # Use this (or flock on a lock file) to chain queues instead of `while pgrep -f <name>; do sleep; done`:
 # pgrep -f matches the full command line of ANY process, including the bash -c wrapper that launched or

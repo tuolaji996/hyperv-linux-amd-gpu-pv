@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """r1.py <label>...: R1 bitrate analysis. Server: session-close statistics (whole session, hardware + x264 summed).
 Client: AVC PDUs (WireToSurface1 bitmapDataLength) received in the measurement window t_page+5 .. t_page+MOTION
 (steady state: the page is static except the one animated element)."""

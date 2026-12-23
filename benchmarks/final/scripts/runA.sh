@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # runA.sh : Part A, interleaved 1,2,3,4 per resolution, REPS repetitions. Each run in production context (svc-run.sh).
 SD=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)   # benchmarks/final/scripts
 : "${GPUPV_WORK:?set GPUPV_WORK (see tests/README.md)}"; OUT=${BENCH_OUT:-$GPUPV_WORK/final-accept}

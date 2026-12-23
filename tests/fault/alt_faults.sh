@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # alt_faults.sh <daemon pid> <out dir> : F10. Every PERIOD s (default 7) alternately SIGSTOP / SIGKILL the active
 # (oldest) helper child of the test daemon, until UNTIL s after t_page (default MOTION-5).
 GP=$1; O=$2; P=${PERIOD:-7}; U=${UNTIL:-115}; i=0

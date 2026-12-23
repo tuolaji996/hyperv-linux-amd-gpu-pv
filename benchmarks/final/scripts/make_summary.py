@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Copyright (C) 2026 tuolaji996 and contributors
 """make_summary.py [runs dir] > summary.csv
 

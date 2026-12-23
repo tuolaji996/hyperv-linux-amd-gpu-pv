@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Round-2 rig runs (T4): build/grd-next + helper-next per reference scheme. Summary per run in out/<label>.summary
 . "$(dirname "$(readlink -f "$0")")/../lib/test-env.sh"   # GPUPV_WORK, test credentials, production guard
 cd $TESTS_DIR/pix

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # par_batch.sh <N 1|2> <specfile> : CORRECTNESS runs only. Splits the spec lines round-robin over N rig instances
 # (INST=1..N, ports 3401/3402, own Wayland names and copies of the test grd data dir) and runs them side by side.
 # Afterwards flags every run whose verdict could be a contention artefact (helper timeout, x264 fallback, missing

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """compare.py <source.png> <decoded.png> [crop-out-prefix]
 Pixel comparison of what the client displays against the source desktop.
 Reports PSNR for luma (Y) and both chroma planes (Cb, Cr), the share of pixels whose chroma is off by more

@@ -8,20 +8,36 @@ builds on. It does not modify any licence.
 1. Licence of this repository
 -----------------------------
 
-Unless a file states otherwise, the files in this repository are licensed under
-the GNU General Public License, version 2 or (at your option) any later version
-(SPDX: GPL-2.0-or-later). The licence text is in LICENSE and
-LICENSES/GPL-2.0-or-later.txt.
+This is a mixed-license repository. Use the path rules below and retain
+the notices for every component you distribute.
 
-Exceptions:
+Independent project material
+  MIT + NO CLAUDE License (MITNC-1.0, SPDX LicenseRef-MITNC-1.0).
+  See LICENSE for the full terms. This covers the project's original,
+  independent work outside the GPL paths below, including documentation,
+  prompts, original benchmark material, independent test harnesses,
+  guest/desktop-gpu/, guest/verify/ and host/Install-GpuPv.ps1.
+  The license template comes from the-shop/mitnc at
+  https://github.com/the-shop/mitnc/blob/c60939f0d38bcd3368c16680de33d2cf96adb87a/LICENSE
 
-- Files derived from mirage-gpupv (see section 2) are licensed under
-  GPL-2.0-only, the licence of that project, and say so in an SPDX header.
-  The licence text is in LICENSES/GPL-2.0-only.txt.
-- Patches under patches/ modify gnome-remote-desktop and are derivative works
-  of it. They are licensed under GPL-2.0-or-later, like gnome-remote-desktop.
-  Each patch keeps the authorship of the commit it was made from (the
-  "From:" line); see section 2.
+GPL-2.0-only
+  guest/provision/ and the four Mirage-derived host scripts
+  host/Copy-GpuPvDrivers.ps1, host/Restore-GpuPvVm.ps1,
+  host/Set-GpuPvVm.ps1 and host/Test-GpuPvHost.ps1.
+  See LICENSES/GPL-2.0-only.txt.
+
+GPL-2.0-or-later
+  patches/ and encoder/ retain their GNOME-related licensing. Upstream
+  authorship is preserved in the patches. The project also keeps setup.sh,
+  scripts/, deploy/, tests/setup-work-tree.sh and tests/clipboard/
+  under GPL-2.0-or-later to keep the associated build, installation and
+  directly integrated test material together under GPL terms.
+  See LICENSES/GPL-2.0-or-later.txt.
+
+Specific file notices and third-party terms take precedence. License texts
+retain their own notices. The MITNC exclusion does not apply to the GPL
+components or impose any conditions on their use or redistribution.
+Existing copies, commits and releases retain the rights previously granted.
 
 Copyright (C) 2026 tuolaji996 and contributors, for the work written for this
 project. Existing upstream copyright lines in derived files are kept

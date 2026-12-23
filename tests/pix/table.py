@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """table.py <label>... : markdown rows (codec, PSNR Y/Cb/Cr per region and shot time) from pixtest summaries."""
 import os, re, sys
 regions = ['whole screen', 'coloured text swatches', '1-px chroma patterns', 'terminal text', 'code (syntax colours)']

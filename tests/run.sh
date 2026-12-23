@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 set -uo pipefail
 repo=$(realpath "$(dirname "$0")/..")
 tier=${1:-}

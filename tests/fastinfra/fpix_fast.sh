@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # fpix_fast.sh: copy of next-tests/fault/fpix.sh (2026-11-28 22:15 version) with
 #   (1) readiness polling instead of fixed start-up sleeps (FAST=1, default; FAST=0 = original fixed sleeps),
 #   (2) instance parameters so that up to 2 rigs can run side by side for CORRECTNESS runs (INST/PORT),

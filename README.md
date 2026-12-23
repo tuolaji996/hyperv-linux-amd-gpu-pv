@@ -346,4 +346,14 @@ The v1.1 plan focuses on wider validation, native clipboard testing, more GPUs a
 
 ## License
 
-The project is licensed under **GPL-2.0-or-later**, except for Mirage-derived host and guest provisioning files, which are **GPL-2.0-only**. The repository contains source code only. Proprietary AMD and Microsoft driver files are never included. See [LICENSE](LICENSE), [LICENSES/](LICENSES/), and [NOTICE](NOTICE).
+This repository uses multiple licenses. [MITNC-1.0](LICENSE) covers independent
+project work and excludes Anthropic and the parties defined in section 2.
+The GNOME patches, encoder and associated build and deployment files remain
+**GPL-2.0-or-later**. Mirage-derived files remain **GPL-2.0-only**.
+See [NOTICE](NOTICE) for the path-by-path scope and [LICENSES/](LICENSES/)
+for the GPL texts. Previous releases retain their original terms.
+
+Please [avoid Claude when contributing](CONTRIBUTING.md#request-to-contributors).
+This request is voluntary. MITNC section 2(c) preserves independent users'
+choice of tools. No additional restriction applies to the GPL components.
+Proprietary AMD and Microsoft drivers are excluded from the repository.

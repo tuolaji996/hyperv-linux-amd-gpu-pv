@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # frdp_fast.sh: copy of next-tests/fault/frdp.sh (benchmark / long-run harness) with readiness polling for the
 # two pure start-up waits only: "sleep 7" (shell start) -> wait for the Wayland socket + 1.5 s, "sleep 4" (daemon
 # start) -> wait for "Server bound to TCP port". The workload warm-ups (6 s client->Chrome, 8 s Chrome->app, 5 s

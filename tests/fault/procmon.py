@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """procmon.py <daemon pid> <out dir>: samples the process tree below the test daemon every 0.2 s.
 $O/procs.log : "<epoch> <pid> <ppid> <state> <comm> <nfds>" for every descendant (only when something
                changed, plus every 2 s), and "<epoch> GRD fds=<n> shm=<memfds named grd-avc-main-picture>"

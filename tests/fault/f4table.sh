@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # f4table.sh <run glob>: per run: fault time rel. to motion end, victim request (tap), x264 key main views,
 # time the last frame (upgrade) reached the client, worst-window chroma PSNR at each shot
 . "$(dirname "$(readlink -f "$0")")/../lib/test-env.sh"   # GPUPV_WORK, test credentials, production guard
