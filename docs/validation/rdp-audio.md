@@ -20,7 +20,7 @@ whether the original issue has the same cause.
 
 ## Native audio test
 
-On main, build with `scripts/build-grd.sh` and the usual arguments. Both this script
+In RC3, build with `scripts/build-grd.sh` and the usual arguments. Both this script
 and `setup.sh` enable the playback patch by default. Use `--no-native-audio` for
 an upstream audio comparison. On the RC2 tag, add `--native-audio` to enable the patch.
 The server cannot grant microphone access or override the Windows mixer. This test uses native RDP only. In mstsc, enable

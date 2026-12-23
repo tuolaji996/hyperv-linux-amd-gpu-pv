@@ -296,7 +296,7 @@ upstream; see [Known limitations](known-limitations.md).
 
 ## Windows keeps prompting for the RDP password
 
-RC2 sends a [plain logon notification](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/3061e2df-ae7c-41fe-8743-650a9cb70365)
+RC2 and later send a [plain logon notification](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/3061e2df-ae7c-41fe-8743-650a9cb70365)
 after a successful credential-based connection to the headless desktop.
 It carries no password. Authentication, Windows storage policy, Kerberos,
 remote login and handover are unchanged.

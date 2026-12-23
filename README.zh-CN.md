@@ -12,14 +12,14 @@
 - 可选的无头 GNOME 桌面 GPU 渲染
 - 可选的 Windows RDP 剪贴板修复，支持文本、图片、HTML 和 Unicode
 
-**状态：v1.0.0-rc.2。** 这是技术预览版，不是通用安装程序。完整配置只在一台参考机器上完成过验证，其他显卡、主机版本、虚拟机系统和工作负载都尚未验证。开始前请先阅读[兼容性说明](docs/compatibility.md)。
+**状态：v1.0.0-rc.3。** 这是技术预览版，不是通用安装程序。完整配置只在一台参考机器上完成过验证，其他显卡、主机版本、虚拟机系统和工作负载都尚未验证。开始前请先阅读[兼容性说明](docs/compatibility.md)。
 
 [English](README.md) · 简体中文
 
-**main 分支已默认启用原生 RDP 音频。** 已安装的用户需要重新构建并部署。
+**RC3 默认启用原生 RDP 音频。** 已安装的用户需要重新构建并部署。
 如需沿用上游的音频播放逻辑，可加上 `--no-native-audio`。
-[RC2 发布版](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/releases/tag/v1.0.0-rc.2)
-仍需加上 `--native-audio`。两个版本都会在无头会话登录成功后通知 Windows，方便在系统策略允许时复用已保存的凭据。
+要使用麦克风，请在 Windows 远程桌面连接中选择**从这台计算机录制**。
+RC3 仍会在无头会话登录成功后通知 Windows，方便在系统策略允许时复用已保存的凭据。
 [没有声音？先检查 Windows 音量混合器。](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)
 
 ## 用 AI 助手安装
@@ -29,7 +29,7 @@
 
 ```text
 请帮我在 Hyper-V 的 Ubuntu 虚拟机上安装或升级 AMD GPU-PV。
-使用 https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv 的 main 分支，
+使用 https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv 的 v1.0.0-rc.3 标签，
 按照同一提交中的 docs/AI-INSTALL.md 执行，用中文回复。
 请从只读检查开始，自动执行能完成的步骤。确认目标虚拟机并说明回滚方法。
 需要提权、停机或中断远程桌面时先征得我的同意。密码由我在本机输入。
@@ -172,7 +172,7 @@ OpenGL 渲染器应包含 `D3D12 (AMD Radeon ...)`。如果显示 `llvmpipe`，�
 引导式安装程序会显示每个阶段，并支持只读 dry run：
 
 ```bash
-git clone https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv.git
+git clone --branch v1.0.0-rc.3 https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv.git
 cd hyperv-linux-amd-gpu-pv
 ./setup.sh --dry-run
 ./setup.sh
