@@ -2,9 +2,9 @@ name: Ubuntu 26.04 build routes
 
 on:
   push:
-    paths: ['scripts/**', 'encoder/helper/**', 'patches/**', '.github/workflows/build-routes.yml']
+    paths: ['scripts/**', 'encoder/helper/**', 'patches/**', 'setup.sh', '.github/workflows/build-routes.yml']
   pull_request:
-    paths: ['scripts/**', 'encoder/helper/**', 'patches/**', '.github/workflows/build-routes.yml']
+    paths: ['scripts/**', 'encoder/helper/**', 'patches/**', 'setup.sh', '.github/workflows/build-routes.yml']
   workflow_dispatch:
 
 permissions:
@@ -65,14 +65,21 @@ jobs:
           set -euo pipefail
           repo=$1 route=$2
           cd /home/builder
+          "$repo/setup.sh" --dry-run --step build --clipboard > default-plan
+          "$repo/setup.sh" --dry-run --step build --clipboard --no-native-audio > upstream-plan
+          grep -E 'build-grd.sh --prefix .* --native-audio$' default-plan
+          grep -E 'build-grd.sh --prefix .* --no-native-audio$' upstream-plan
           options=() grd_options=()
-          # Exercise the optional audio code in addition to the default build.
-          if [[ $route == sysroot-mixed ]]; then grd_options+=(--native-audio); fi
+          # Exercise upstream playback alongside the two default native audio builds.
+          if [[ $route == sysroot-mixed ]]; then grd_options+=(--no-native-audio); fi
           if [[ $route == sysroot* ]]; then
             "$repo/scripts/make-sysroot.sh" --out "$PWD/sysroot"
             options+=(--sysroot "$PWD/sysroot")
           fi
           "$repo/scripts/build-grd.sh" --prefix "$PWD/grd" --work "$PWD/source" "${options[@]}" "${grd_options[@]}"
+          audio=no
+          if grep -aqF GRD_RDP_AUDIO_COMPAT grd/libexec/gnome-remote-desktop-daemon; then audio=yes; fi
+          if [[ $route == sysroot-mixed ]]; then test "$audio" = no; else test "$audio" = yes; fi
           "$repo/scripts/build-helper.sh" --out "$PWD/helper" "${options[@]}"
           if [[ $route == sysroot* ]]; then mv sysroot sysroot-offline; fi
           for binary in grd/libexec/gnome-remote-desktop-daemon helper/grd-vaenc-next; do

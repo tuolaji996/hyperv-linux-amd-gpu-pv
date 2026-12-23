@@ -16,10 +16,26 @@ The reference setup provides:
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**Windows Remote Desktop in RC2.** New builds notify the Windows client after a successful
-headless sign-in. This lets compatible clients reuse saved credentials when policy permits.
-For silent playback, [check the Windows app volume](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)
-first. To test the optional playback changes, add `--native-audio` to `setup.sh` or `scripts/build-grd.sh`.
+**On main, native RDP audio is enabled by default.** Existing installations need a rebuild
+and deployment. Use `--no-native-audio` to keep upstream playback behavior. The
+[RC2 release](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/releases/tag/v1.0.0-rc.2)
+still needs `--native-audio`. Both builds notify Windows after headless sign-in
+so saved credentials can be reused when policy permits.
+[Silent playback? Check the Windows mixer.](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)
+
+## Install with an AI assistant
+
+Copy this prompt into a coding assistant with terminal access. It can work on either
+machine and guide you through the other. [Read the installation steps](docs/AI-INSTALL.md).
+
+```text
+Install or upgrade AMD GPU-PV on my Hyper-V Ubuntu VM. Use main from
+https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv and follow docs/AI-INSTALL.md
+at the same commit. Run the steps you can, starting with read-only checks.
+Confirm the VM and show rollback steps. Ask before privileged changes or downtime.
+Keep native RDP audio enabled. Let me enter secrets locally. Verify GPU, encoding,
+saved sign-in, playback and microphone separately. Report anything untested.
+```
 
 ## Start here
 
@@ -116,12 +132,11 @@ Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-L
 Get-VMHostPartitionableGpu | Format-List *
 ```
 
-The repository includes a guided wrapper and separate read-only checks:
+Replace `Your VM` with the exact VM name. Run the host check, then preview GPU changes with the VM shut down.
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\host\Test-GpuPvHost.ps1 -VMName "Your VM"
-.\host\Install-GpuPv.ps1 -VMName "Your VM" -WhatIf
+.\host\Set-GpuPvVm.ps1 -VMName "Your VM" -WhatIf
 ```
 
 The host scripts are experimental. The manual sequence in [windows-host-setup.md](docs/windows-host-setup.md) is the reference procedure.

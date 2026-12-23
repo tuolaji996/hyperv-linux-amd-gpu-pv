@@ -108,7 +108,10 @@ chmod 0644 "$HOME/amd-driver-so/"*.so
 What gets built: gnome-remote-desktop 50.2 + the patch series in
 [`patches/gnome-remote-desktop/`](../patches/gnome-remote-desktop/) and
 [`patches/logon/`](../patches/logon/), with clipboard fixes enabled by default.
-Add `--native-audio` for the [optional playback changes](validation/rdp-audio.md).
+On main, both build entry points include the [native RDP playback changes](validation/rdp-audio.md)
+by default. Pass `--no-native-audio` to skip them. RC2 requires `--native-audio` to enable them.
+Rebuild and deploy existing installations to change the running daemon.
+See [AI-assisted installation](AI-INSTALL.md) for a copyable prompt and verification steps.
 The daemon is built by [`scripts/build-grd.sh`](../scripts/), and the encoder
 helper `grd-vaenc-next` (links only libva, libva-drm and libc) by `scripts/build-helper.sh`. Both build
 without root into directories you choose. Details: [`scripts/README.md`](../scripts/README.md).
