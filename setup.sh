@@ -37,7 +37,7 @@ SUPPORTED_OS_VER=26.04
 SUPPORTED_GRD=50.2
 
 STEPS="check provision verify deps build deploy desktop-gpu summary"
-DRY=0 YES=0 STEP="" MODE=avc444 SKIP_DESKTOP=0 UNINSTALL=0 CLIPBOARD=ask NATIVE_AUDIO=no ALLOW_UNSUPPORTED=0 PAYLOAD="" AMD_SO_DIR_OPT=""
+DRY=0 YES=0 STEP="" MODE=avc444 SKIP_DESKTOP=0 UNINSTALL=0 CLIPBOARD=ask NATIVE_AUDIO=yes ALLOW_UNSUPPORTED=0 PAYLOAD="" AMD_SO_DIR_OPT=""
 WORK=${GPUPV_WORK_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/gpupv-build}
 
 LIB=$HOME/.local/lib/gpupv
@@ -84,7 +84,8 @@ Options:
                        libamdenc64.so installed next to amdxc64.so by the provision phase)
   --clipboard          build with the clipboard patch series (default when not asked)
   --no-clipboard       build without the clipboard patch series
-  --native-audio       include experimental RDP playback changes
+  --native-audio       include native RDP playback changes (default)
+  --no-native-audio    use upstream RDP audio behavior instead
   --skip-desktop-gpu   do not offer the optional GNOME Shell GPU rendering
   --work-dir <dir>     source/build directory (default: ${XDG_DATA_HOME:-$HOME/.local/share}/gpupv-build)
   --allow-unsupported  continue on an OS / GNOME Remote Desktop version that was never demonstrated
@@ -201,6 +202,7 @@ while [ $# -gt 0 ]; do
     --clipboard) CLIPBOARD=yes ;;
     --no-clipboard) CLIPBOARD=no ;;
     --native-audio) NATIVE_AUDIO=yes ;;
+    --no-native-audio) NATIVE_AUDIO=no ;;
     --skip-desktop-gpu) SKIP_DESKTOP=1 ;;
     --allow-unsupported) ALLOW_UNSUPPORTED=1 ;;
     --uninstall) UNINSTALL=1 ;;
@@ -583,7 +585,7 @@ phase_build() {
   fi
   local args=(--prefix "$PREFIX" --work "$SRC_WORK")
   [ "$clip" = no ] && args+=(--no-clipboard)
-  [ "$NATIVE_AUDIO" = yes ] && args+=(--native-audio)
+  if [ "$NATIVE_AUDIO" = yes ]; then args+=(--native-audio); else args+=(--no-native-audio); fi
   local tmp rc=0 res rp hd
   show_cmd "$REPO/scripts/build-grd.sh" "${args[@]}"
   if [ "$DRY" = 1 ]; then
@@ -625,7 +627,7 @@ phase_build() {
   fi
   write_helper_conf "$HELPER_DIR/helper-ns.conf"
   if [ "$DRY" = 0 ]; then
-    printf 'inputs=%s\nbuild=%s\nprefix=%s\nclipboard=%s\nbuilt=%s\n' "$id" "$b" "$PREFIX" "$clip" "$(date -Is)" > "$STAMP.tmp"
+    printf 'inputs=%s\nbuild=%s\nprefix=%s\nclipboard=%s\nnative_audio=%s\nbuilt=%s\n' "$id" "$b" "$PREFIX" "$clip" "$NATIVE_AUDIO" "$(date -Is)" > "$STAMP.tmp"
     mv -f "$STAMP.tmp" "$STAMP"
     ok "built: $b (daemon), $HELPER_DIR (helper)"
   fi

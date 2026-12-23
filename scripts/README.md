@@ -15,7 +15,7 @@ RESULT build-helper status=fail exit=<code> helper_dir=<dir>
 
 ```
 scripts/make-sysroot.sh --out DIR
-scripts/build-grd.sh --prefix DIR [--work DIR] [--src DIR] [--no-clipboard] [--native-audio] [--jobs N] [--sysroot DIR]
+scripts/build-grd.sh --prefix DIR [--work DIR] [--src DIR] [--no-clipboard] [--native-audio | --no-native-audio] [--jobs N] [--sysroot DIR]
 scripts/build-grd.sh --print-deps          # Ubuntu build dependencies (apt package names), one line
 scripts/build-helper.sh --out DIR [--sysroot DIR] [--conf helper-ns.conf]
 scripts/build-helper.sh --print-deps
@@ -30,7 +30,8 @@ scripts/build-helper.sh --print-deps
    (`e337fc5f…`), then applies the clipboard series (`b7dc2e3d…`) unless `--no-clipboard` is set.
    Every build applies `patches/logon/series` for headless credential sign-in and verifies
    the matching result tree from `patches/logon/BASE`.
-   Pass `--native-audio` to include the [experimental RDP playback patch](../docs/validation/rdp-audio.md).
+   The [native RDP playback patch](../docs/validation/rdp-audio.md) is enabled by default.
+   Use `--no-native-audio` to skip it. Explicit `--native-audio` remains supported.
    Both combinations have separate pinned trees in `patches/audio/BASE`.
 3. Configures with the reference options (`-Dbuildtype=debugoptimized -Drdp=true -Dx264=enabled -Dvnc=false
    -Dsystemd=false -Dman=false -Dtests=false`, all install dirs under `--prefix`), builds, `meson install`s into

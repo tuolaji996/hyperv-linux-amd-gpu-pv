@@ -10,7 +10,7 @@ While audio plays on the remote desktop, open `ms-settings:apps-volume`
 on the Windows PC. Check the output device and the volume for **Remote
 Desktop Connection**. If the app shows zero, raise it gradually.
 
-In a separate Windows test with the optional build, the active mstsc session
+In a separate Windows test with the native audio patch, the active mstsc session
 was unmuted but its volume read 0%. Its peak meter received signal in all
 200 samples while the headset mix stayed silent. Raising just the app volume
 restored audible YouTube playback. Microphone forwarding worked during an earlier native test.
@@ -18,10 +18,12 @@ It was absent on later connections, so verify recording redirection on each prof
 This test does not establish whether the stock build needs changes or
 whether the original issue has the same cause.
 
-## Optional native audio test
+## Native audio test
 
-Build with `scripts/build-grd.sh --native-audio` and the usual build arguments.
-The default build keeps upstream audio behavior. This test uses native RDP only. In mstsc, enable
+On main, build with `scripts/build-grd.sh` and the usual arguments. Both this script
+and `setup.sh` enable the playback patch by default. Use `--no-native-audio` for
+an upstream audio comparison. On the RC2 tag, add `--native-audio` to enable the patch.
+The server cannot grant microphone access or override the Windows mixer. This test uses native RDP only. In mstsc, enable
 **Play on this computer** and **Record from this computer** and reconnect. Use
 `wpctl status -n` to verify that `grd_remote_audio_source` is present. Confirm
 that the RDP playback stream receives both sink monitor channels even when

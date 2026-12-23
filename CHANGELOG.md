@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Include native RDP playback fixes by default in both build entry points. Use `--no-native-audio` to opt out. Existing `--native-audio` commands still work.
+- Add [AI-assisted installation](docs/AI-INSTALL.md) with English and Chinese prompts, host and guest checks, and recovery steps.
+
 ## [1.0.0-rc.2] — 2026-12-23 (release candidate)
 
 - Notify Windows of a successful credential-based headless sign-in. The tested mstsc client reused saved credentials on reconnect.

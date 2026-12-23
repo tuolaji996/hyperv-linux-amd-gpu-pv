@@ -16,10 +16,26 @@
 
 [English](README.md) · 简体中文
 
-**RC2 的 Windows 远程桌面改进。** 新版本会在无头会话登录成功后通知 Windows 客户端。
-如果系统策略允许，支持此功能的客户端就可以重复使用已保存的凭据。
-遇到无声问题时，请先检查[音量混合器中远程桌面连接的音量](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)。
-如需试用可选的音频播放改进，请在运行 `setup.sh` 或 `scripts/build-grd.sh` 时加上 `--native-audio`。
+**main 分支已默认启用原生 RDP 音频。** 已安装的用户需要重新构建并部署。
+如需沿用上游的音频播放逻辑，可加上 `--no-native-audio`。
+[RC2 发布版](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/releases/tag/v1.0.0-rc.2)
+仍需加上 `--native-audio`。两个版本都会在无头会话登录成功后通知 Windows，方便在系统策略允许时复用已保存的凭据。
+[没有声音？先检查 Windows 音量混合器。](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)
+
+## 用 AI 助手安装
+
+将下面的提示词复制给能执行终端命令的 AI 助手。它可以在当前机器上执行操作，
+并指导你完成另一台机器上的步骤。[查看安装流程](docs/AI-INSTALL.md)。
+
+```text
+请帮我在 Hyper-V 的 Ubuntu 虚拟机上安装或升级 AMD GPU-PV。
+使用 https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv 的 main 分支，
+按照同一提交中的 docs/AI-INSTALL.md 执行，用中文回复。
+请从只读检查开始，自动执行能完成的步骤。确认目标虚拟机并说明回滚方法。
+需要提权、停机或中断远程桌面时先征得我的同意。密码由我在本机输入。
+保留默认的原生 RDP 音频，分别验证 GPU、硬件编码、保存凭据后重连、声音播放和麦克风。
+请列出未能验证的项目。
+```
 
 ## 先看这里
 
@@ -116,12 +132,11 @@ Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-L
 Get-VMHostPartitionableGpu | Format-List *
 ```
 
-仓库提供引导式脚本和只读预检脚本：
+将 `Your VM` 替换为准确的虚拟机名称。先运行只读预检，虚拟机关机后再预览 GPU 配置变更。
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\host\Test-GpuPvHost.ps1 -VMName "Your VM"
-.\host\Install-GpuPv.ps1 -VMName "Your VM" -WhatIf
+.\host\Set-GpuPvVm.ps1 -VMName "Your VM" -WhatIf
 ```
 
 主机脚本仍处于实验阶段。手动操作步骤见 [windows-host-setup.md](docs/windows-host-setup.md)，目前以该文档作为参考流程。
