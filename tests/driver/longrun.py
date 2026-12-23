@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """longrun.py <label> <frames> <env KEY=VAL,...|-> [extra ffmpeg encoder args...]
 Continuous 1080p hardware H.264 encode (looped source, unpaced, output discarded).
 Watchdog: if no new frame is reported for 15 s the run is declared hung and killed.

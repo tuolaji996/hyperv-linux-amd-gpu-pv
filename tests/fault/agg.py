@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """agg.py <label glob>...: one markdown row per run from results/next/fault/runs/<label>/summary.txt + raw files.
 Columns: run | fault(s) | grd failures | recovery to hw (first 'helper started/recycled' after the first fault) |
 max client gap during motion | client alive | x264 key main views | text Cb/Cr | pattern Cb/Cr | whole Y/Cb/Cr | leftovers"""

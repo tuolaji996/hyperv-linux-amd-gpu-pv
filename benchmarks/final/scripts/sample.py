@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """sample.py <out dir> <seconds> <shell pid> <daemon pid> <chrome pgid> <app pid> <client pgid> [interval]
 Samples every <interval> s (default 1) for <seconds>: cputime (utime+stime ticks) per role, RSS / fds / threads of
 daemon, bwrap and helper (grd-vaenc-next), server TCP socket counters of the test port (ss -ti: bytes_sent =

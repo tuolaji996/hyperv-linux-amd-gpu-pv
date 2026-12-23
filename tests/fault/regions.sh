@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # regions.sh WxH: element boxes of testpage.html at this viewport size (headless Chrome, CPU raster),
 # written to regions_WxH.json for compare.py. Layout is deterministic for a given size and font set.
 . "$(dirname "$(readlink -f "$0")")/../lib/test-env.sh"   # GPUPV_WORK, test credentials, production guard

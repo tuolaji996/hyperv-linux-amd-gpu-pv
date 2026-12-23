@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # preflight.sh : passive check (no signals) of everything that would disturb a benchmark or a rig run.
 #   preflight.sh                  exit 0 only if NO other test load is alive (for benchmarks / soak)
 #   preflight.sh --rig-ok-if-none exit 0 if no GPU standalone encode, no other rig on 3391/340x, no BENCH_RUNNING

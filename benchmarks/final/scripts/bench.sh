@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # final-accept/bench.sh <label> : Part A benchmark run. Copy of fastinfra/frdp_fast.sh (same workload: Chrome
 # auto-scrolling page.html + anim_small.py GTK app, same warm-ups 6 s / 8 s / 5 s) with these changes:
 #  - production context: started by svc-run.sh (systemd user manager, live-session variables stripped),

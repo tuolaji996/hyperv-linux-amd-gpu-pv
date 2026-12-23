@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Fault-injection variant of pix/pixtest.sh (copy; original untouched). Port 3391, private sessions only.
 # usage: fpix.sh <label>   (output in $GPUPV_WORK/results/next/fault/runs/<label>/)
 # env (as pixtest.sh): GRD_BIN (default: build/grd-next daemon), HELPER (default helper-next/helper-ns.sh; "none" = unset),

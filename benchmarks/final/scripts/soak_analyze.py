@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """soak_analyze.py <soak run dir> : per-10-s table (soak10s.tsv) + summary (soak_summary.txt).
 Phases: soak.html schedule (300 s cycles). Activity max gap = largest client inter-frame interval (RecvEndFramePdu,
 ms resolution) inside [phase start + 2 s, phase end] of the continuously changing phases (scroll, anim, ctext10,

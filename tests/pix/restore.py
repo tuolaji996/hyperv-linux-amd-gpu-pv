@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """restore.py <label>...: when motion stopped (t_page + MOTION, default 6 s) and when the last frame
 (for AVC444: the frame upgrade carrying the auxiliary view) reached the client."""
 import os, re, sys, time, datetime

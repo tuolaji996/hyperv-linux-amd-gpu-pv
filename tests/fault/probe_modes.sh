@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 gnome-shell --headless --virtual-monitor 1920x1080 --wayland-display wayland-fprobe --no-x11 > /dev/null 2>&1 &
 SP=$!
 sleep 6

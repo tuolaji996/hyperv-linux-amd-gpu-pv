@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """align.py <src.png> <dec.png> <out.png>: the client shows the (smaller) remote desktop in a window somewhere on its
 monitor. Finds the offset where dec matches src best (luma, exhaustive over the window bounding box) and writes the
 matching crop of dec, same size as src, for compare.py."""

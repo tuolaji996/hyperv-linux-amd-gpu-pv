@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """worstwin.py <src.png> <dec.png> [crop prefix]: chroma PSNR of the WORST 260x120 window (size of the moving box of
 testpage.html, 20-px grid). The static regions in compare.py never change, so a stale or 4:2:0-only patch where the
 box was last (revealed content, restored by the final auxiliary-only 'frame upgrade') would hardly move the

@@ -31,4 +31,4 @@ Documentation: [Windows host setup](../docs/windows-host-setup.md),
 [Rollback](../docs/rollback.md#hyper-v-vm-settings-host).
 
 Licence: GPL-2.0-only for the four scripts that follow Mirage's host script; `Install-GpuPv.ps1` is a
-new file under GPL-2.0-or-later. See the file headers and [NOTICE](../NOTICE).
+separate wrapper under [MITNC-1.0](../LICENSE). See the file headers and [NOTICE](../NOTICE).

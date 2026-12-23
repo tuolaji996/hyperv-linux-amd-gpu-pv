@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """recycle_gaps.py <run dir>: for every 'Hardware AVC helper recycled' line: time, frames, fds, switch delay, and the
 largest client frame-to-frame gap within +-1 s of it; plus overall client gap percentiles."""
 import datetime, re, sys

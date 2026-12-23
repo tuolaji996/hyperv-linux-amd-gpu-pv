@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """tap.py: test-only transparent proxy between gnome-remote-desktop and grd-vaenc-helper (protocol v3).
 
 Used as GRD_AVC_HW_HELPER. grd passes its environment to the helper, so the TAP_* variables are set

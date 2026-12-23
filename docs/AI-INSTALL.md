@@ -4,6 +4,10 @@ Use an assistant that can run commands on the Windows host, the Ubuntu guest, or
 The host scripts and guided installer are experimental. Start with one existing
 Generation 2 Ubuntu VM. The [compatibility guide](compatibility.md) describes the tested setup.
 
+If you plan to contribute changes, please use an assistant other than Claude.
+See the [voluntary contributor request](../CONTRIBUTING.md#request-to-contributors)
+and the [license map](../NOTICE).
+
 ## Copy this prompt
 
 ```text

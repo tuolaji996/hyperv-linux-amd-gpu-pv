@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # freeze_each.sh <daemon pid> <out dir> : F5 / repeated failures. Whenever the test daemon switches to a new helper
 # ("Hardware AVC helper started/recycled ... pid X" in its log), wait until that helper encoded N more frames
 # (the helper leaks exactly one eventfd per encoded frame, so N frames = fd count + N), then SIGSTOP it.

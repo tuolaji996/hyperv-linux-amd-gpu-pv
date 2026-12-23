@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Observe processes selected by the operator. Account and compositor state are read-only.
 exec python3 - "$@" <<'PY'
 import argparse

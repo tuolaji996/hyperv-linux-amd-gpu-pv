@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # bwrap --die-with-parent: does SIGKILL of bwrap kill a SIGSTOPped child?
 bwrap --dev-bind / / --die-with-parent -- sleep 100 &
 B=$!; sleep 0.3; C=$(pgrep -P $B); echo "bwrap $B child $C state $(awk '{print $3}' /proc/$C/stat)"

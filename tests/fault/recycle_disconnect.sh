@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # recycle_disconnect.sh <daemon pid> <out dir>: F9b. From t_page+2 s on, as soon as the test daemon has two helper
 # children (= pending helper of a recycle exists), kill the test client (sdl-freerdp connected to port 3391, process
 # group of the client started by this run's client.sh). client.sh RECONNECT then starts a new client.

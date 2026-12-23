@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Sourced by tests/run.sh. The research harnesses generate shell scripts from paths,
 # so this entry point validates paths before forwarding them.
 # shellcheck disable=SC2154

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # final-accept/soak.sh <label> : Part C soak (structure of next-tests/fault/fpix.sh: private server shell + private
 # client shell for screenshots, port 3391). Run through svc-run.sh (production context). Default recycle settings.
 # Workload: Chrome --kiosk soak.html (phases of 300 s: scroll 40, idle 30, anim 40, idle 20, ctext 10 Hz 40,

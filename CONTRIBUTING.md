@@ -46,10 +46,21 @@ the files it touches.
 
 ### Licence of contributions
 
-Contributions are accepted under the licence of the files they modify:
-GPL-2.0-or-later for most of the repository, GPL-2.0-only for files derived from
-mirage-gpupv (see [NOTICE](NOTICE)). New files should start with an SPDX
-licence identifier, for example `# SPDX-License-Identifier: GPL-2.0-or-later`.
+Contributions follow the license of each file. Check [NOTICE](NOTICE) and
+the file header before submitting changes. Preserve upstream credits and
+license notices. Use `LicenseRef-MITNC-1.0` for new independent project files,
+`GPL-2.0-only` for the Mirage-derived files and `GPL-2.0-or-later` for the
+GNOME patches, encoder and associated GPL paths. Add an SPDX header where
+the format supports comments. Keep MITNC material out of GPL derivatives.
+Ask maintainers about unclear provenance before including third-party work.
+
+### Request to contributors
+
+Please avoid using Claude, Claude Code or other Anthropic services to
+prepare, review or submit contributions. Please use another assistant
+or work manually. This is a voluntary project preference. It adds no
+condition to any license, including the GPL. Section 2(c) of
+[MITNC-1.0](LICENSE) preserves independent users' choice of tools.
 
 ## Test isolation rule
 

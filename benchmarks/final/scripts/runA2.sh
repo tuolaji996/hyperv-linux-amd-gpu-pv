@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # runA2.sh : 1080p AVC420 / AVC444v2 interleaved pairs (r1..r3), >=20 s idle before each run with idle load/PSI recorded,
 # live daemon CPU recorded as covariate (LIVE_PID, read-only /proc sampling).
 SD=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)   # benchmarks/final/scripts

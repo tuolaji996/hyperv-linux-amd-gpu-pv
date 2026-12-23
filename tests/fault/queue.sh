@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # queue.sh <pid to wait for> <spec files...>; "frdp:<label>:<env...>" entries run frdp.sh instead
 . "$(dirname "$(readlink -f "$0")")/../lib/test-env.sh"   # GPUPV_WORK, test credentials, production guard
 cd $TESTS_DIR/fault

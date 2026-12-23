@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # batch.sh <specfile>: each line "LABEL VAR=value VAR=value ..." -> fpix.sh LABEL with that env (lines starting with # skipped)
 . "$(dirname "$(readlink -f "$0")")/../lib/test-env.sh"   # GPUPV_WORK, test credentials, production guard
 cd $TESTS_DIR/fault

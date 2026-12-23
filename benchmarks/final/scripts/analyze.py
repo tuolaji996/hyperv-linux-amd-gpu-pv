@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """analyze.py <run dir> : metrics of one bench.sh run -> metrics.json (+ text on stdout).
 CPU: /proc utime+stime deltas between first and last sample of the window, in cores.
 Client: rdpgfx RecvEndFramePdu timestamps (ms resolution) inside [T0, T1]; fps_avg = (n-1)/(t_last-t_first),

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Copyright (C) 2026 tuolaji996 and contributors
 #
 # Common environment and production-refusal guard for the RDP test harnesses (sourced, never executed).
