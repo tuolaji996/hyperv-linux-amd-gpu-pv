@@ -12,7 +12,7 @@ and the [license map](../NOTICE).
 
 ```text
 Help me install or upgrade AMD GPU-PV and GNOME Remote Desktop on my Hyper-V Ubuntu VM.
-Use https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv on main. Record the commit and
+Use https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv at tag v1.0.0-rc.3. Record the commit and
 read docs/AI-INSTALL.md at that revision. Run the applicable steps yourself. Start with
 read-only checks, identify the host and guest, and confirm the target VM before changes.
 Keep native RDP audio enabled. Show the plan and rollback first. Ask before privileged
@@ -88,7 +88,7 @@ both `amdxc64.so` and `libamdenc64.so`. Include it in the preview too.
   If the system uses a private sysroot, follow the [manual build](../scripts/README.md)
   and [deployment](installation.md) route instead. Leave optional desktop GPU
   rendering unchanged unless requested.
-- Native playback patches are included by default on main. RC2 requires
+- Native playback patches are included by default in RC3. RC2 requires
   `--native-audio`. Keep audio redirection under the Windows user's control.
   Avoid global graphics overrides. Keep `50-no-d3d12.conf` in place.
 

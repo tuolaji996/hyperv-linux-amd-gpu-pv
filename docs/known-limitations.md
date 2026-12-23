@@ -5,7 +5,7 @@ around instead of fixing. Read this before relying on it.
 
 ## Status and scope
 
-- **Release candidate / technical preview (v1.0.0-rc.2).** Demonstrated on one reference machine:
+- **Release candidate / technical preview (v1.0.0-rc.3).** Demonstrated on one reference machine:
   Ryzen 9 5900XT, Radeon RX 6900 XT, Windows 11 host, Ubuntu 26.04.1 guest, GNOME Remote Desktop 50.2. See
   [compatibility](compatibility.md) for what is verified and what is not.
 - **Not a Microsoft-supported configuration.** Microsoft's GPU partitioning support targets specific

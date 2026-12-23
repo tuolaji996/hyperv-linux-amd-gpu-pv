@@ -6,10 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-- Adopt [MITNC-1.0](LICENSE) for independent project material. Retain GPL terms for the components listed in [NOTICE](NOTICE). Ask contributors to avoid Claude voluntarily.
+## [1.0.0-rc.3] — 2026-12-23 (release candidate)
 
 - Include native RDP playback fixes by default in both build entry points. Use `--no-native-audio` to opt out. Existing `--native-audio` commands still work.
 - Add [AI-assisted installation](docs/AI-INSTALL.md) with English and Chinese prompts, host and guest checks, and recovery steps.
+- Adopt [MITNC-1.0](LICENSE) for independent project material. Retain GPL terms for the components listed in [NOTICE](NOTICE). Ask contributors to avoid Claude voluntarily.
 
 ## [1.0.0-rc.2] — 2026-12-23 (release candidate)
 

@@ -5,7 +5,7 @@ Ubuntu Hyper-V VM, OpenGL through Mesa D3D12, and GNOME Remote Desktop with hard
 (AVC420 / AVC444v2) encoding through VA-API, including the user-level RDP deployment and its
 rollback.
 
-> **Technical preview (v1.0.0-rc.2).** This was built and validated on **one** reference machine
+> **Technical preview (v1.0.0-rc.3).** This was built and validated on **one** reference machine
 > (see [Compatibility](compatibility.md)). The host scripts are experimental and have not yet been
 > run on a real Windows host, the
 > guest provisioning was run through Mirage's own host script, and the RDP deployment kit still
@@ -108,7 +108,7 @@ chmod 0644 "$HOME/amd-driver-so/"*.so
 What gets built: gnome-remote-desktop 50.2 + the patch series in
 [`patches/gnome-remote-desktop/`](../patches/gnome-remote-desktop/) and
 [`patches/logon/`](../patches/logon/), with clipboard fixes enabled by default.
-On main, both build entry points include the [native RDP playback changes](validation/rdp-audio.md)
+In RC3, both build entry points include the [native RDP playback changes](validation/rdp-audio.md)
 by default. Pass `--no-native-audio` to skip them. RC2 requires `--native-audio` to enable them.
 Rebuild and deploy existing installations to change the running daemon.
 See [AI-assisted installation](AI-INSTALL.md) for a copyable prompt and verification steps.

@@ -12,15 +12,14 @@ The reference setup provides:
 - optional GPU rendering for the headless GNOME desktop
 - optional clipboard fixes for text, images, HTML, and Unicode
 
-**Status: v1.0.0-rc.2.** This is a technical preview, not a universal installer. The complete setup was demonstrated on one reference machine. Other GPUs, host versions, guests, and workloads are untested. See the [compatibility notes](docs/compatibility.md) before you begin.
+**Status: v1.0.0-rc.3.** This is a technical preview, not a universal installer. The complete setup was demonstrated on one reference machine. Other GPUs, host versions, guests, and workloads are untested. See the [compatibility notes](docs/compatibility.md) before you begin.
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**On main, native RDP audio is enabled by default.** Existing installations need a rebuild
-and deployment. Use `--no-native-audio` to keep upstream playback behavior. The
-[RC2 release](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv/releases/tag/v1.0.0-rc.2)
-still needs `--native-audio`. Both builds notify Windows after headless sign-in
-so saved credentials can be reused when policy permits.
+**RC3 enables native RDP audio by default.** Rebuild and deploy to update an existing
+installation. Use `--no-native-audio` to keep upstream playback behavior.
+For microphone input, select **Record from this computer** in Windows Remote Desktop Connection.
+RC3 keeps the headless sign-in notification so Windows can reuse saved credentials when policy permits.
 [Silent playback? Check the Windows mixer.](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)
 
 ## Install with an AI assistant
@@ -29,7 +28,7 @@ Copy this prompt into a coding assistant with terminal access. It can work on ei
 machine and guide you through the other. [Read the installation steps](docs/AI-INSTALL.md).
 
 ```text
-Install or upgrade AMD GPU-PV on my Hyper-V Ubuntu VM. Use main from
+Install or upgrade AMD GPU-PV on my Hyper-V Ubuntu VM. Use tag v1.0.0-rc.3 from
 https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv and follow docs/AI-INSTALL.md
 at the same commit. Run the steps you can, starting with read-only checks.
 Confirm the VM and show rollback steps. Ask before privileged changes or downtime.
@@ -172,7 +171,7 @@ Configure a headless GNOME session and connect once with the stock daemon before
 The guided installer shows each phase and supports a read-only dry run:
 
 ```bash
-git clone https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv.git
+git clone --branch v1.0.0-rc.3 https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv.git
 cd hyperv-linux-amd-gpu-pv
 ./setup.sh --dry-run
 ./setup.sh
