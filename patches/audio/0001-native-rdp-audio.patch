@@ -1,0 +1,203 @@
+From 64c4084d9f624e4404a9e80d5a1768b1f619f0c4 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 23:49:38 -0500
+Subject: [PATCH] rdp: keep playback on sink monitors and provide mstsc PCM
+ over rdpsnd
+
+Avoid double application of sink monitor gain, dispatch stream activation on the control loop, and stamp wave data with monotonic milliseconds. Prefer static audio for Windows clients that joined it. Preserve the dynamic path for clients without rdpsnd. Log first send and confirmation without capturing audio.
+---
+ src/grd-rdp-audio-output-stream.c | 20 +++++++++--
+ src/grd-rdp-dvc-audio-playback.c  | 56 +++++++++++++++++++++++++++----
+ 2 files changed, 68 insertions(+), 8 deletions(-)
+
+diff --git a/src/grd-rdp-audio-output-stream.c b/src/grd-rdp-audio-output-stream.c
+index d0f8285..7958edc 100644
+--- a/src/grd-rdp-audio-output-stream.c
++++ b/src/grd-rdp-audio-output-stream.c
+@@ -43,6 +43,7 @@ struct _GrdRdpAudioOutputStream
+ 
+   GMutex volume_mutex;
+   gboolean audio_muted;
++  gboolean monitor_applies_volume;
+   float volumes[SPA_AUDIO_MAX_CHANNELS];
+   uint32_t n_volumes;
+ };
+@@ -67,7 +68,10 @@ grd_rdp_audio_output_stream_get_volume_data (GrdRdpAudioOutputStream *audio_outp
+   volume_data->n_volumes = audio_output_stream->n_volumes;
+ 
+   for (i = 0; i < audio_output_stream->n_volumes; ++i)
+-    volume_data->volumes[i] = audio_output_stream->volumes[i];
++    volume_data->volumes[i] =
++      audio_output_stream->monitor_applies_volume &&
++      audio_output_stream->volumes[i] > 0.0f ?
++        1.0f : audio_output_stream->volumes[i];
+   g_mutex_unlock (&audio_output_stream->volume_mutex);
+ }
+ 
+@@ -78,6 +82,17 @@ pipewire_node_info (void                      *user_data,
+   GrdRdpAudioOutputStream *audio_output_stream = user_data;
+   uint32_t i;
+ 
++  /* Some virtual sinks already apply the channel gains to their monitor. */
++  if ((info->change_mask & PW_NODE_CHANGE_MASK_PROPS) && info->props)
++    {
++      const char *value = spa_dict_lookup (info->props, "monitor.channel-volumes");
++
++      g_mutex_lock (&audio_output_stream->volume_mutex);
++      audio_output_stream->monitor_applies_volume =
++        value && spa_atob (value);
++      g_mutex_unlock (&audio_output_stream->volume_mutex);
++    }
++
+   if (!(info->change_mask & PW_NODE_CHANGE_MASK_PARAMS))
+     return;
+ 
+@@ -271,6 +286,7 @@ connect_to_stream (GrdRdpAudioOutputStream  *audio_output_stream,
+                    "GRD::RDP::AUDIO_PLAYBACK",
+                    pw_properties_new (PW_KEY_MEDIA_TYPE, "Audio",
+                                       PW_KEY_MEDIA_CATEGORY, "Capture",
++                                      PW_KEY_STREAM_CAPTURE_SINK, "true",
+                                       PW_KEY_NODE_FORCE_QUANTUM, "256",
+                                       NULL));
+   if (!audio_output_stream->pipewire_stream)
+@@ -286,7 +302,7 @@ connect_to_stream (GrdRdpAudioOutputStream  *audio_output_stream,
+ 
+   result = pw_stream_connect (audio_output_stream->pipewire_stream,
+                               PW_DIRECTION_INPUT, target_node_id,
+-                              PW_STREAM_FLAG_RT_PROCESS |
++                              /* Stream activation and locking need the control loop. */
+                               PW_STREAM_FLAG_AUTOCONNECT |
+                               PW_STREAM_FLAG_INACTIVE |
+                               PW_STREAM_FLAG_MAP_BUFFERS,
+diff --git a/src/grd-rdp-dvc-audio-playback.c b/src/grd-rdp-dvc-audio-playback.c
+index 59410d6..cef14c8 100644
+--- a/src/grd-rdp-dvc-audio-playback.c
++++ b/src/grd-rdp-dvc-audio-playback.c
+@@ -21,6 +21,9 @@
+ 
+ #include "grd-rdp-dvc-audio-playback.h"
+ 
++#include <freerdp/channels/rdpsnd.h>
++#include <freerdp/channels/wtsvc.h>
++#include <freerdp/freerdp.h>
+ #include <freerdp/server/rdpsnd.h>
+ 
+ #include "grd-pipewire-utils.h"
+@@ -53,6 +56,7 @@ typedef struct _AudioData
+ 
+ typedef struct _BlockInfo
+ {
++  uint16_t sent_ms;
+   uint16_t render_latency_ms;
+   int64_t render_latency_set_us;
+ } BlockInfo;
+@@ -63,6 +67,9 @@ struct _GrdRdpDvcAudioPlayback
+ 
+   RdpsndServerContext *rdpsnd_context;
+   gboolean channel_opened;
++  gboolean compat;
++  gboolean sent_first_block;
++  gboolean confirmed_first_block;
+ 
+   gboolean prevent_dvc_initialization;
+   GSource *svc_setup_source;
+@@ -556,7 +563,12 @@ prepare_client_format (GrdRdpDvcAudioPlayback *audio_playback)
+ {
+   uint32_t frames_per_packet;
+ 
+-  if (audio_playback->aac_client_format_idx >= 0)
++  if (audio_playback->compat && audio_playback->pcm_client_format_idx >= 0)
++    {
++      audio_playback->client_format_idx = audio_playback->pcm_client_format_idx;
++      audio_playback->codec = GRD_RDP_DSP_CODEC_NONE;
++    }
++  else if (audio_playback->aac_client_format_idx >= 0)
+     {
+       audio_playback->client_format_idx = audio_playback->aac_client_format_idx;
+       audio_playback->codec = GRD_RDP_DSP_CODEC_AAC;
+@@ -656,6 +668,10 @@ rdpsnd_activated (RdpsndServerContext *rdpsnd_context)
+              audio_playback->pcm_client_format_idx >= 0 ? "true" : "false");
+ 
+   prepare_client_format (audio_playback);
++  g_message ("[RDP.AUDIO_PLAYBACK] %s codec=%s index=%d version=%u",
++             rdpsnd_context->use_dynamic_virtual_channel ? "DVC" : "SVC",
++             grd_rdp_dsp_codec_to_string (audio_playback->codec),
++             audio_playback->client_format_idx, rdpsnd_context->clientVersion);
+ 
+   rdpsnd_context->Training (rdpsnd_context, TRAINING_TIMESTAMP,
+                             TRAINING_PACKSIZE, training_data);
+@@ -718,9 +734,16 @@ rdpsnd_confirm_block (RdpsndServerContext *rdpsnd_context,
+   g_mutex_lock (&audio_playback->block_mutex);
+   block_info = &audio_playback->block_infos[confirm_block_num];
+ 
+-  if (wtimestamp > 0)
++  if (!audio_playback->confirmed_first_block)
+     {
+-      block_info->render_latency_ms = wtimestamp;
++      audio_playback->confirmed_first_block = TRUE;
++      g_message ("[RDP.AUDIO_PLAYBACK] First wave confirmation: block=%u",
++                 confirm_block_num);
++    }
++  /* The client adds render latency to the echoed 16-bit timestamp. */
++  if (wtimestamp != 0 && wtimestamp != block_info->sent_ms)
++    {
++      block_info->render_latency_ms = (uint16_t) (wtimestamp - block_info->sent_ms);
+       block_info->render_latency_set_us = g_get_monotonic_time ();
+     }
+   g_mutex_unlock (&audio_playback->block_mutex);
+@@ -761,7 +784,17 @@ grd_rdp_dvc_audio_playback_new (GrdSessionRdp    *session_rdp,
+                                dvc_handler, session_rdp,
+                                GRD_RDP_CHANNEL_AUDIO_PLAYBACK);
+ 
+-  rdpsnd_context->use_dynamic_virtual_channel = TRUE;
++  /* For mstsc prefer the static channel when it was actually joined.
++   * GRD_RDP_AUDIO_COMPAT=0 restores the normal channel/codec preference. */
++  if (g_getenv ("GRD_RDP_AUDIO_COMPAT"))
++    audio_playback->compat = g_strcmp0 (g_getenv ("GRD_RDP_AUDIO_COMPAT"), "1") == 0;
++  else
++    audio_playback->compat =
++      freerdp_settings_get_uint32 (rdp_context->settings, FreeRDP_OsMajorType) ==
++      OSMAJORTYPE_WINDOWS;
++  rdpsnd_context->use_dynamic_virtual_channel =
++    !(audio_playback->compat &&
++      WTSVirtualChannelManagerIsChannelJoined (vcm, RDPSND_CHANNEL_NAME));
+   rdpsnd_context->server_formats = server_formats;
+   rdpsnd_context->num_server_formats = G_N_ELEMENTS (server_formats);
+ 
+@@ -1036,6 +1069,8 @@ maybe_send_frames (GrdRdpDvcAudioPlayback      *audio_playback,
+   g_autofree uint8_t *out_data = NULL;
+   uint32_t out_size = 0;
+   gboolean success = FALSE;
++  uint32_t timestamp_ms;
++  uint32_t result;
+   BlockInfo *block_info;
+ 
+   g_assert (N_BLOCK_ALIGN_PCM > 0);
+@@ -1122,13 +1157,22 @@ maybe_send_frames (GrdRdpDvcAudioPlayback      *audio_playback,
+     return;
+ 
+   g_mutex_lock (&audio_playback->block_mutex);
++  timestamp_ms = (uint32_t) (g_get_monotonic_time () / 1000);
+   block_info = &audio_playback->block_infos[rdpsnd_context->block_no];
++  block_info->sent_ms = (uint16_t) timestamp_ms;
+ 
+   block_info->render_latency_ms = 0;
+   g_mutex_unlock (&audio_playback->block_mutex);
+ 
+-  rdpsnd_context->SendSamples2 (rdpsnd_context, client_format_idx,
+-                                out_data, out_size, 0, 0);
++  result = rdpsnd_context->SendSamples2 (rdpsnd_context, client_format_idx,
++                                         out_data, out_size,
++                                         (uint16_t) timestamp_ms, timestamp_ms);
++  if (!audio_playback->sent_first_block)
++    {
++      audio_playback->sent_first_block = TRUE;
++      g_message ("[RDP.AUDIO_PLAYBACK] First wave: bytes=%u status=%u",
++                 out_size, result);
++    }
+ }
+ 
+ static gboolean
+-- 
+2.53.0
+

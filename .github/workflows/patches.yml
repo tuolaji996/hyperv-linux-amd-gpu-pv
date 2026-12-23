@@ -1,4 +1,4 @@
-# Checks that both patch series still apply to the pinned upstream gnome-remote-desktop
+# Checks that all patch series still apply to the pinned upstream gnome-remote-desktop
 # tag with `git am` and produce exactly the tree recorded in patches/*/BASE.
 # The DIB unit test builds only the patched converter. This does not run GRD or use the GPU.
 name: patch series
@@ -41,11 +41,20 @@ jobs:
             done < "$repo/patches/$1/series"
             tree=$(git rev-parse 'HEAD^{tree}')
             want=$(sed -n 's/^result tree after [0-9]*: *\([0-9a-f]\{40\}\).*/\1/p' "$repo/patches/$1/BASE")
+            if [ "${2:-}" = no-clipboard ]; then
+              want=$(sed -n 's/^without clipboard result: *//p' "$repo/patches/$1/BASE")
+            fi
             echo "$1: tree $tree (expected $want)"
             [ -n "$want" ] && [ "$tree" = "$want" ]
           }
           apply gnome-remote-desktop
+          encoder=$(git rev-parse HEAD)
+          apply logon no-clipboard
+          apply audio no-clipboard
+          git checkout --quiet --detach "$encoder"
           apply clipboard
+          apply logon
+          apply audio
       - name: Install clipboard test dependencies
         run: |
           sudo apt-get update -qq

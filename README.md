@@ -12,9 +12,14 @@ The reference setup provides:
 - optional GPU rendering for the headless GNOME desktop
 - optional clipboard fixes for text, images, HTML, and Unicode
 
-**Status: v1.0.0-rc.1.** This is a technical preview, not a universal installer. The complete setup was demonstrated on one reference machine. Other GPUs, host versions, guests, and workloads are untested. See the [compatibility notes](docs/compatibility.md) before you begin.
+**Status: v1.0.0-rc.2.** This is a technical preview, not a universal installer. The complete setup was demonstrated on one reference machine. Other GPUs, host versions, guests, and workloads are untested. See the [compatibility notes](docs/compatibility.md) before you begin.
 
 [English](README.md) · [简体中文](README.zh-CN.md)
+
+**Windows Remote Desktop in RC2.** New builds notify the Windows client after a successful
+headless sign-in. This lets compatible clients reuse saved credentials when policy permits.
+For silent playback, [check the Windows app volume](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)
+first. To test the optional playback changes, add `--native-audio` to `setup.sh` or `scripts/build-grd.sh`.
 
 ## Start here
 

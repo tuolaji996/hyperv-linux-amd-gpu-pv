@@ -66,6 +66,8 @@ jobs:
           repo=$1 route=$2
           cd /home/builder
           options=()
+          # Exercise the optional audio code in addition to the default build.
+          if [[ $route == sysroot-mixed ]]; then options+=(--native-audio); fi
           if [[ $route == sysroot* ]]; then
             "$repo/scripts/make-sysroot.sh" --out "$PWD/sysroot"
             options+=(--sysroot "$PWD/sysroot")

@@ -5,7 +5,7 @@ Ubuntu Hyper-V VM, OpenGL through Mesa D3D12, and GNOME Remote Desktop with hard
 (AVC420 / AVC444v2) encoding through VA-API, including the user-level RDP deployment and its
 rollback.
 
-> **Technical preview (v1.0.0-rc.1).** This was built and validated on **one** reference machine
+> **Technical preview (v1.0.0-rc.2).** This was built and validated on **one** reference machine
 > (see [Compatibility](compatibility.md)). The host scripts are experimental and have not yet been
 > run on a real Windows host, the
 > guest provisioning was run through Mirage's own host script, and the RDP deployment kit still
@@ -106,8 +106,10 @@ chmod 0644 "$HOME/amd-driver-so/"*.so
 ## 8. Build the daemon and the helper (user level)
 
 What gets built: gnome-remote-desktop 50.2 + the patch series in
-[`patches/gnome-remote-desktop/`](../patches/gnome-remote-desktop/) (and, optionally,
-[`patches/clipboard/`](../patches/clipboard/)) by [`scripts/build-grd.sh`](../scripts/), and the encoder
+[`patches/gnome-remote-desktop/`](../patches/gnome-remote-desktop/) and
+[`patches/logon/`](../patches/logon/), with clipboard fixes enabled by default.
+Add `--native-audio` for the [optional playback changes](validation/rdp-audio.md).
+The daemon is built by [`scripts/build-grd.sh`](../scripts/), and the encoder
 helper `grd-vaenc-next` (links only libva, libva-drm and libc) by `scripts/build-helper.sh`. Both build
 without root into directories you choose. Details: [`scripts/README.md`](../scripts/README.md).
 

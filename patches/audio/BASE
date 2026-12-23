@@ -1,0 +1,8 @@
+upstream: https://gitlab.gnome.org/GNOME/gnome-remote-desktop.git
+base: tag 50.2 + ../gnome-remote-desktop/series + ../clipboard/series + ../logon/series
+base tree: f6837285d88bed9c72cd806ea6e4688d8b32c483
+
+series: 1 patch, applied with git am after logon if --native-audio is set.
+result tree after 0001: 397e62a59f7d2d1376e62555ec2e56a9991754de
+without clipboard base: c393e98b61714e2332c06e867e3bcecb83d4cf93
+without clipboard result: 85fec79d1847caa0fc9f9d171dca7b6041dc3d48

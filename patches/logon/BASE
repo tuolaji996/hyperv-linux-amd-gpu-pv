@@ -1,0 +1,8 @@
+upstream: https://gitlab.gnome.org/GNOME/gnome-remote-desktop.git
+base: tag 50.2 + ../gnome-remote-desktop/series + ../clipboard/series
+base tree: b7dc2e3d29f24bc6aa0f874e1abe45c546783c15
+
+series: 1 patch, applied with git am after the selected series.
+result tree after 0001: f6837285d88bed9c72cd806ea6e4688d8b32c483
+without clipboard base: e337fc5f4b22728779d13ab308f8ede87834bc16
+without clipboard result: c393e98b61714e2332c06e867e3bcecb83d4cf93

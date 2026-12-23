@@ -12,9 +12,14 @@
 - 可选的无头 GNOME 桌面 GPU 渲染
 - 可选的 Windows RDP 剪贴板修复，支持文本、图片、HTML 和 Unicode
 
-**状态：v1.0.0-rc.1。** 这是技术预览版，不是通用安装程序。完整配置只在一台参考机器上完成过验证，其他显卡、主机版本、虚拟机系统和工作负载都尚未验证。开始前请先阅读[兼容性说明](docs/compatibility.md)。
+**状态：v1.0.0-rc.2。** 这是技术预览版，不是通用安装程序。完整配置只在一台参考机器上完成过验证，其他显卡、主机版本、虚拟机系统和工作负载都尚未验证。开始前请先阅读[兼容性说明](docs/compatibility.md)。
 
 [English](README.md) · 简体中文
+
+**RC2 的 Windows 远程桌面改进。** 新版本会在无头会话登录成功后通知 Windows 客户端。
+如果系统策略允许，支持此功能的客户端就可以重复使用已保存的凭据。
+遇到无声问题时，请先检查[音量混合器中远程桌面连接的音量](docs/troubleshooting.md#rdp-audio-is-silent-on-the-client)。
+如需试用可选的音频播放改进，请在运行 `setup.sh` 或 `scripts/build-grd.sh` 时加上 `--native-audio`。
 
 ## 先看这里
 

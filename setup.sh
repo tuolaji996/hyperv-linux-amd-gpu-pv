@@ -37,7 +37,7 @@ SUPPORTED_OS_VER=26.04
 SUPPORTED_GRD=50.2
 
 STEPS="check provision verify deps build deploy desktop-gpu summary"
-DRY=0 YES=0 STEP="" MODE=avc444 SKIP_DESKTOP=0 UNINSTALL=0 CLIPBOARD=ask ALLOW_UNSUPPORTED=0 PAYLOAD="" AMD_SO_DIR_OPT=""
+DRY=0 YES=0 STEP="" MODE=avc444 SKIP_DESKTOP=0 UNINSTALL=0 CLIPBOARD=ask NATIVE_AUDIO=no ALLOW_UNSUPPORTED=0 PAYLOAD="" AMD_SO_DIR_OPT=""
 WORK=${GPUPV_WORK_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/gpupv-build}
 
 LIB=$HOME/.local/lib/gpupv
@@ -84,6 +84,7 @@ Options:
                        libamdenc64.so installed next to amdxc64.so by the provision phase)
   --clipboard          build with the clipboard patch series (default when not asked)
   --no-clipboard       build without the clipboard patch series
+  --native-audio       include experimental RDP playback changes
   --skip-desktop-gpu   do not offer the optional GNOME Shell GPU rendering
   --work-dir <dir>     source/build directory (default: ${XDG_DATA_HOME:-$HOME/.local/share}/gpupv-build)
   --allow-unsupported  continue on an OS / GNOME Remote Desktop version that was never demonstrated
@@ -199,6 +200,7 @@ while [ $# -gt 0 ]; do
     --work-dir=*) WORK=${1#*=} ;;
     --clipboard) CLIPBOARD=yes ;;
     --no-clipboard) CLIPBOARD=no ;;
+    --native-audio) NATIVE_AUDIO=yes ;;
     --skip-desktop-gpu) SKIP_DESKTOP=1 ;;
     --allow-unsupported) ALLOW_UNSUPPORTED=1 ;;
     --uninstall) UNINSTALL=1 ;;
@@ -256,7 +258,7 @@ phase_check() {
   local f
   for f in deploy/install.sh deploy/gpupv-ctl deploy/gpupv-preflight guest/provision/install.sh \
            guest/verify/verify-gpupv.sh scripts/build-grd.sh scripts/build-helper.sh encoder/helper/build.sh \
-           encoder/helper/helper-bwrap.sh patches/gnome-remote-desktop/series patches/clipboard/series; do
+           encoder/helper/helper-bwrap.sh patches/gnome-remote-desktop/series patches/clipboard/series patches/logon/series patches/audio/series; do
     [ -e "$REPO/$f" ] || die "this checkout is incomplete: $REPO/$f is missing"
   done
 
@@ -549,7 +551,9 @@ build_dir() {  # the meson build dir of the last successful build (input of depl
 inputs_id() {  # identifies the build inputs: patch series + choice + build scripts
   local clip=$1
   { printf 'clip=%s\n' "$clip"
-    cat "$REPO"/patches/gnome-remote-desktop/* "$REPO/scripts/build-grd.sh"
+    cat "$REPO"/patches/gnome-remote-desktop/* "$REPO"/patches/logon/* "$REPO/scripts/build-grd.sh"
+    printf 'native-audio=%s\n' "$NATIVE_AUDIO"
+    if [ "$NATIVE_AUDIO" = yes ]; then cat "$REPO"/patches/audio/*; fi
     if [ "$clip" = yes ]; then cat "$REPO"/patches/clipboard/*; fi
     true
   } 2>/dev/null | sha256sum | cut -c1-16
@@ -557,14 +561,14 @@ inputs_id() {  # identifies the build inputs: patch series + choice + build scri
 phase_build() {
   phase "4/7 build: patched gnome-remote-desktop $SUPPORTED_GRD + hardware encoder helper (no root)"
   say "scripts/build-grd.sh clones upstream gnome-remote-desktop $SUPPORTED_GRD (pinned commit), applies"
-  say "patches/gnome-remote-desktop (encoder series) and optionally patches/clipboard (clipboard fixes,"
-  say "separately reversible), verifies the resulting source tree hash and builds into $WORK."
+  say "the encoder and headless logon patches plus selected clipboard and audio patches,"
+  say "verifies the resulting source tree hash and builds into $WORK."
   say "scripts/build-helper.sh builds the hardware encoder helper. Nothing is installed system-wide."
   local clip=$CLIPBOARD
   if [ "$clip" = ask ]; then
     if confirm "Include the clipboard fixes (recommended; the reference deployment uses them)?" y; then clip=yes; else clip=no; fi
   fi
-  say "  clipboard series: $clip"
+  say "  clipboard series: $clip, native audio patch: $NATIVE_AUDIO"
   local id b
   id=$(inputs_id "$clip")
   b=$(build_dir)
@@ -579,6 +583,7 @@ phase_build() {
   fi
   local args=(--prefix "$PREFIX" --work "$SRC_WORK")
   [ "$clip" = no ] && args+=(--no-clipboard)
+  [ "$NATIVE_AUDIO" = yes ] && args+=(--native-audio)
   local tmp rc=0 res rp hd
   show_cmd "$REPO/scripts/build-grd.sh" "${args[@]}"
   if [ "$DRY" = 1 ]; then

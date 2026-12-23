@@ -15,7 +15,7 @@ RESULT build-helper status=fail exit=<code> helper_dir=<dir>
 
 ```
 scripts/make-sysroot.sh --out DIR
-scripts/build-grd.sh --prefix DIR [--work DIR] [--src DIR] [--no-clipboard] [--jobs N] [--sysroot DIR]
+scripts/build-grd.sh --prefix DIR [--work DIR] [--src DIR] [--no-clipboard] [--native-audio] [--jobs N] [--sysroot DIR]
 scripts/build-grd.sh --print-deps          # Ubuntu build dependencies (apt package names), one line
 scripts/build-helper.sh --out DIR [--sysroot DIR] [--conf helper-ns.conf]
 scripts/build-helper.sh --print-deps
@@ -27,8 +27,11 @@ scripts/build-helper.sh --print-deps
    (default `./grd-work`), or uses `--src` (an existing clean clone), and checks that the tag resolves to
    `60423c896a54e3eacb65bd93167e91c1ce5e648c`.
 2. Applies `patches/gnome-remote-desktop/series` with `git am` and verifies the resulting tree hash
-   (`094579dd…`); then, unless `--no-clipboard`, `patches/clipboard/series` (tree `21ebba90…`). These are the
-   trees of the deployed branches, so a successful run reproduces the deployed source exactly.
+   (`e337fc5f…`), then applies the clipboard series (`b7dc2e3d…`) unless `--no-clipboard` is set.
+   Every build applies `patches/logon/series` for headless credential sign-in and verifies
+   the matching result tree from `patches/logon/BASE`.
+   Pass `--native-audio` to include the [experimental RDP playback patch](../docs/validation/rdp-audio.md).
+   Both combinations have separate pinned trees in `patches/audio/BASE`.
 3. Configures with the reference options (`-Dbuildtype=debugoptimized -Drdp=true -Dx264=enabled -Dvnc=false
    -Dsystemd=false -Dman=false -Dtests=false`, all install dirs under `--prefix`), builds, `meson install`s into
    `--prefix`, checks `ldd`, `--version` and the presence of the helper client.

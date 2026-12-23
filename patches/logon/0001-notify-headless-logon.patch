@@ -1,0 +1,50 @@
+From 8c7ef81091c43dec69c4349e32ba229ef98908c8 Mon Sep 17 00:00:00 2001
+From: tuolaji996 <14244000+tuolaji996@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:07:26 -0500
+Subject: [PATCH] Notify credential-authenticated headless peers of successful
+ logon
+
+---
+ src/grd-session-rdp.c | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/src/grd-session-rdp.c b/src/grd-session-rdp.c
+index 47493a9..203eed2 100644
+--- a/src/grd-session-rdp.c
++++ b/src/grd-session-rdp.c
+@@ -25,6 +25,7 @@
+ #include <freerdp/crypto/crypto.h>
+ #include <freerdp/freerdp.h>
+ #include <freerdp/peer.h>
++#include <freerdp/session.h>
+ #include <gio/gio.h>
+ #include <glib-unix.h>
+ #include <krb5.h>
+@@ -1342,6 +1343,24 @@ rdp_peer_post_connect (freerdp_peer *peer)
+         GRD_RDP_NW_AUTODETECT_RTT_CONSUMER_RDPGFX);
+     }
+ 
++  /* Notify the client once after successful authentication on a headless
++   * desktop. A plain notification contains no username, domain or password.
++   * Remote login and handover have a different authentication lifecycle. */
++  if (grd_context_get_runtime_mode (grd_session_get_context (GRD_SESSION (session_rdp))) ==
++      GRD_RUNTIME_MODE_HEADLESS &&
++      get_effective_auth_method (peer->context) == GRD_RDP_AUTH_METHOD_CREDENTIALS &&
++      peer->context->update->SaveSessionInfo)
++    {
++      if (!peer->context->update->SaveSessionInfo (peer->context,
++                                                   INFO_TYPE_LOGON_PLAIN_NOTIFY,
++                                                   NULL))
++        g_warning ("[RDP] Failed to send logon notification");
++      else
++        g_message ("[RDP] Sent plain logon notification (requested=%d, long=%d)",
++                   freerdp_settings_get_bool (rdp_settings, FreeRDP_LogonNotify),
++                   freerdp_settings_get_bool (rdp_settings, FreeRDP_LongCredentialsSupported));
++    }
++
+   set_rdp_peer_flag (session_rdp, RDP_PEER_ACTIVATED);
+ 
+   g_mutex_lock (&session_rdp->notify_post_connected_mutex);
+-- 
+2.53.0
+
